@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>iConnex · Chấm công, Task &amp; KPI (demo)</title>
+<title>iConnex · Chấm công, Task &amp; MSC</title>
 <meta name="theme-color" content="#003faf">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -143,6 +143,8 @@ table.t td .ell,.ell{display:inline-block;max-width:260px;overflow:hidden;text-o
 .cihint{margin:10px 0;font-size:13.5px;padding:8px 10px;border-radius:10px;background:#f6f8fc}.cihint.warn{background:var(--warnbg);color:#7a4b00}
 .gbtn{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--ink)!important}
 .ordiv{display:flex;align-items:center;gap:10px;margin:14px 0 6px;color:var(--muted);font-size:12.5px}.ordiv:before,.ordiv:after{content:"";flex:1;height:1px;background:var(--line)}
+.pwwrap{position:relative}.pwwrap .i{padding-right:46px}
+.pwwrap .eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:18px;cursor:pointer;padding:6px;opacity:.55}.pwwrap .eye.on{opacity:1}
 .glink{margin-top:8px;padding:8px 10px;border-radius:10px;background:#f6f8fc}
 .btn.big{padding:13px 16px;font-size:15.5px}
 .viewsw{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
@@ -225,7 +227,7 @@ const M1_ITEMS = [
 ];
 const DEFAULT_SETTINGS = {
   offlineDays: [2, 4], offlineStart: "13:30", offlineEnd: "17:30", defaultLocationId: "",
-  lateMinutes: 15, earlyCheckinMinutes: 30, regDeadlineHour: 20, minOffline: 2, minOnline: 3,
+  lateMinutes: 15, earlyCheckinMinutes: 30, regDeadlineHour: 20, minOffline: 2, minOnline: 3, allowNewPlace: false,
   meeting: { dow: 1, time: "22:00", name: "Họp team tuần" },
   m1Items: M1_ITEMS, m1PassRate: 80
 };
@@ -670,7 +672,7 @@ function renderLogin() {
       <div class="ordiv"><span>hoặc dùng email và mật khẩu</span></div>
       <p class="muted small">Tài khoản là <b>email cá nhân</b> bạn đã đăng ký với iConnex. Lần đầu, mật khẩu là <b>12345678</b>; app sẽ gửi thư xác minh tới email đó và bắt đổi mật khẩu mới.</p>
       <label class="f">Email</label><input class="i" id="em" type="email" placeholder="ban@gmail.com" autocomplete="username">
-      <label class="f">Mật khẩu</label><input class="i" id="pw" type="password" placeholder="Lần đầu: 12345678" autocomplete="current-password">
+      <label class="f">Mật khẩu</label><div class="pwwrap"><input class="i" id="pw" type="password" placeholder="Lần đầu: 12345678" autocomplete="current-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1">👁</button></div>
       <button class="btn big" id="send" style="margin-top:14px">Đăng nhập</button>
       <div class="row" style="margin-top:10px;justify-content:flex-end"><a href="#" id="forgot" class="small">Quên mật khẩu?</a></div>
       ${DEMO ? `<p class="small muted" style="margin-top:14px">Bản demo, chưa kết nối Firebase. Chọn nhanh một vai trò, hoặc đăng nhập <b>intern01@demo.iconnex</b> / <b>12345678</b> (Ngô Minh Hằng, Intern 2026) để thử luồng đăng nhập lần đầu và đổi mật khẩu.</p>
@@ -695,6 +697,11 @@ function renderLogin() {
   };
   document.querySelectorAll("[data-as]").forEach(b => b.onclick = () => store.signInDemo(b.dataset.as));
 }
+document.addEventListener("click", e => {
+  const b = e.target.closest?.(".pwwrap .eye"); if (!b) return;
+  const i = b.parentElement.querySelector("input"); const show = i.type === "password";
+  i.type = show ? "text" : "password"; b.classList.toggle("on", show); b.setAttribute("aria-label", show ? "Ẩn mật khẩu" : "Hiện mật khẩu");
+});
 function renderVerify(u) {
   $("#app").innerHTML = `<div class="login"><div class="box"><div class="brandbig"><div class="logo">${LOGO_MARK}</div><span class="wm">${LOGO_WM}</span></div>
     <div class="card"><h2>Xác minh email</h2>
@@ -710,9 +717,9 @@ function renderVerify(u) {
 function openChangePw(forced) {
   const html = `<h2>${forced ? "Đổi mật khẩu lần đầu" : "Đổi mật khẩu"}</h2>
     ${forced ? `<p class="small muted" style="margin-top:0">Bạn đang dùng mật khẩu mặc định. Đặt mật khẩu riêng để không ai khác đăng nhập được bằng email của bạn.</p>` : ""}
-    <label class="f">Mật khẩu hiện tại</label><input class="i" id="op" type="password" value="${forced ? "" : ""}" placeholder="${forced ? "12345678" : ""}" autocomplete="current-password">
-    <label class="f">Mật khẩu mới (ít nhất 8 ký tự)</label><input class="i" id="np" type="password" autocomplete="new-password">
-    <label class="f">Nhập lại mật khẩu mới</label><input class="i" id="np2" type="password" autocomplete="new-password">
+    <label class="f">Mật khẩu hiện tại</label><div class="pwwrap"><input class="i" id="op" type="password" value="${forced ? "" : ""}" placeholder="${forced ? "12345678" : ""}" autocomplete="current-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1">👁</button></div>
+    <label class="f">Mật khẩu mới (ít nhất 8 ký tự)</label><div class="pwwrap"><input class="i" id="np" type="password" autocomplete="new-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1">👁</button></div>
+    <label class="f">Nhập lại mật khẩu mới</label><div class="pwwrap"><input class="i" id="np2" type="password" autocomplete="new-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1">👁</button></div>
     <div class="row" style="margin-top:14px">${forced ? `<button class="btn ghost" id="lo">Đăng xuất</button>` : ""}<span class="sp"></span>${forced ? "" : `<button class="btn ghost" id="x">Huỷ</button>`}<button class="btn" id="ok">Lưu mật khẩu mới</button></div>`;
   let m;
   if (forced) { $("#app").innerHTML = `<div class="login"><div class="box"><div class="brandbig"><div class="logo">${LOGO_MARK}</div><span class="wm">${LOGO_WM}</span></div><div class="card">${html}</div></div></div>`; m = $("#app"); }
@@ -839,7 +846,7 @@ async function viewHome(v) {
       a.innerHTML = `<div class="cimode" role="radiogroup" aria-label="Hình thức làm việc">
           <button role="radio" aria-checked="${off}" data-mode="offline" class="${off ? "on" : ""}"><span class="ic">📍</span><span><b>Offline</b><small>Tại nơi làm, dùng GPS</small></span></button>
           <button role="radio" aria-checked="${!off}" data-mode="online" class="${off ? "" : "on"}"><span class="ic">💻</span><span><b>Online</b><small>Làm từ xa</small></span></button></div>
-        <div class="cihint ${!off && needPermit ? "warn" : ""}">${off ? `Bạn đang chọn <b>làm offline</b>. Bật định vị và đứng tại ${ses.length ? `<b>${esc(locName(ses[0].locationId))}</b> hoặc ` : ""}địa điểm làm việc.`
+        <div class="cihint ${!off && needPermit ? "warn" : ""}">${off ? `Bạn đang chọn <b>làm offline</b>. Bật định vị và đứng tại ${ses.length ? `<b>${esc(locName(ses[0].locationId))}</b>` : "địa điểm làm việc đã đăng ký"}${S.settings.allowNewPlace ? "" : ". Ở chỗ khác sẽ không check-in offline được"}.`
           : needPermit ? `⚠ Hôm nay có <b>buổi offline bắt buộc</b>. Làm online cần được duyệt: bấm Check-in sẽ mở form xin phép trước.` : `Bạn đang chọn <b>làm online</b>. Sau khi bấm sẽ ghi nhanh việc định làm.`}</div>
         <button class="btn big ${off ? "green" : ""}" id="ci" style="width:100%">${off ? "📍 Check-in làm Offline" : "💻 Check-in làm Online"}</button>`;
       a.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { S.ciMode = b.dataset.mode; drawCi(); });
@@ -887,6 +894,17 @@ async function doCheckin(todayRecs) {
     }
     btn.disabled = false; btn.innerHTML = old;
     const nearest = near[0];
+    // Mặc định chỉ check-in offline tại địa điểm quản trị đã lưu. Đổi địa điểm thì quản trị thêm địa điểm mới trước.
+    if (!S.settings.allowNewPlace) {
+      const far = nearest ? (nearest.d >= 1000 ? (nearest.d / 1000).toFixed(1) + " km" : Math.round(nearest.d) + " m") : "";
+      const m = modal(`<h2>Chưa ở địa điểm làm việc</h2>
+        <p class="small" style="margin-top:0">Check-in offline chỉ được khi bạn đang ở địa điểm iConnex đã đăng ký${nearest ? `. Bạn đang cách <b>${esc(nearest.l.name)}</b> khoảng <b>${far}</b>` : ""}.</p>
+        <p class="small muted">Nếu bạn đang ngồi ở đó mà vẫn báo xa: bật Vị trí chính xác (Precise location), ra gần cửa hoặc cửa sổ rồi thử lại. Nếu hôm nay team làm ở chỗ khác, báo Emily để thêm địa điểm.</p>
+        <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" id="x">Đóng</button><button class="btn" id="again">Thử lại</button></div>`);
+      $("#x", m).onclick = () => m.remove();
+      $("#again", m).onclick = () => { m.remove(); doCheckin(todayRecs); };
+      return;
+    }
     const m = modal(`<h2>Bạn đang ở địa điểm mới</h2>
       <p class="small muted" style="margin-top:0">Vị trí của bạn chưa khớp địa điểm nào đã lưu${nearest ? ` (gần nhất là ${esc(nearest.l.name)}, cách ${nearest.d >= 1000 ? (nearest.d / 1000).toFixed(1) + " km" : Math.round(nearest.d) + " m"})` : ""}. App sẽ gửi kèm toạ độ GPS hiện tại để quản lý xem trên bản đồ và duyệt.</p>
       <label class="f">Bạn đang làm ở đâu? *</label><input class="i" id="pn" placeholder="VD: Highlands Coffee Xuân Thuỷ, văn phòng khách hàng…">
@@ -986,7 +1004,7 @@ function openChangeEmail() {
   const m = modal(`<h2>Đổi email đăng nhập</h2>
     <p class="small muted" style="margin-top:0">${DEMO ? "Bản demo đổi ngay." : "App gửi thư xác nhận tới email mới. Bấm link trong thư rồi đăng nhập lại bằng email mới."}</p>
     <label class="f">Email mới</label><input class="i" id="ne" type="email" placeholder="ban@gmail.com">
-    <label class="f">Mật khẩu hiện tại</label><input class="i" id="cp" type="password" autocomplete="current-password">
+    <label class="f">Mật khẩu hiện tại</label><div class="pwwrap"><input class="i" id="cp" type="password" autocomplete="current-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1">👁</button></div>
     <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" id="x">Huỷ</button><button class="btn" id="ok">Đổi email</button></div>`);
   $("#x", m).onclick = () => m.remove();
   $("#ok", m).onclick = async () => {
@@ -2041,6 +2059,7 @@ async function viewSettings(v) {
       <div><label class="f">Giờ kết thúc</label><input class="i" type="time" id="oen" value="${st.offlineEnd}"></div>
       <div><label class="f">Cho phép muộn (phút)</label><input class="i" type="number" id="late" value="${st.lateMinutes}"></div>
       <div><label class="f">Hạn đăng ký lịch: Chủ nhật lúc (giờ)</label><input class="i" type="number" id="dl" value="${st.regDeadlineHour}"></div>
+      <div><label class="f">Check-in ở địa điểm chưa lưu</label><select class="i" id="anp"><option value="0" ${st.allowNewPlace ? "" : "selected"}>Không cho (chỉ địa điểm đã lưu)</option><option value="1" ${st.allowNewPlace ? "selected" : ""}>Cho, chờ quản trị duyệt</option></select></div>
       <div><label class="f">Intern tối thiểu buổi offline / tuần (T2–T6)</label><input class="i" type="number" id="mino" value="${st.minOffline ?? 2}"></div>
       <div><label class="f">Intern tối thiểu buổi online / tuần (T2–T6)</label><input class="i" type="number" id="minn" value="${st.minOnline ?? 3}"></div>
       <div><label class="f">Họp team: thứ</label><select class="i" id="mdw">${WEEK_ORDER.map(d => `<option value="${d}" ${st.meeting?.dow === d ? "selected" : ""}>${DOWF[d]}</option>`).join("")}</select></div>
@@ -2058,7 +2077,7 @@ async function viewSettings(v) {
   draw();
   $("#addi", v).onclick = () => { items.push({ id: "c" + Date.now().toString(36), text: "" }); draw(); };
   $("#save", v).onclick = async () => {
-    const data = { ...st, minOffline: Math.max(0, +$("#mino", v).value || 0), minOnline: Math.max(0, +$("#minn", v).value || 0), offlineDays: [...v.querySelectorAll("[data-od]:checked")].map(x => +x.dataset.od), defaultLocationId: $("#dloc", v).value, offlineStart: $("#ost", v).value, offlineEnd: $("#oen", v).value, lateMinutes: +$("#late", v).value || 0, regDeadlineHour: Math.min(23, Math.max(0, +$("#dl", v).value || 20)), meeting: { ...(st.meeting || {}), dow: +$("#mdw", v).value, time: $("#mtm", v).value || "22:00", name: st.meeting?.name || "Họp team tuần" }, m1PassRate: Math.min(100, Math.max(1, +$("#pr", v).value || 80)), m1Items: items.filter(i => i.text.trim()) };
+    const data = { ...st, allowNewPlace: $("#anp", v).value === "1", minOffline: Math.max(0, +$("#mino", v).value || 0), minOnline: Math.max(0, +$("#minn", v).value || 0), offlineDays: [...v.querySelectorAll("[data-od]:checked")].map(x => +x.dataset.od), defaultLocationId: $("#dloc", v).value, offlineStart: $("#ost", v).value, offlineEnd: $("#oen", v).value, lateMinutes: +$("#late", v).value || 0, regDeadlineHour: Math.min(23, Math.max(0, +$("#dl", v).value || 20)), meeting: { ...(st.meeting || {}), dow: +$("#mdw", v).value, time: $("#mtm", v).value || "22:00", name: st.meeting?.name || "Họp team tuần" }, m1PassRate: Math.min(100, Math.max(1, +$("#pr", v).value || 80)), m1Items: items.filter(i => i.text.trim()) };
     await store.set("settings", "main", data); S.settings = data; toast("Đã lưu cài đặt."); render();
   };
 }
