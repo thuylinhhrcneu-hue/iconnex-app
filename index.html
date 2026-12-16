@@ -180,6 +180,13 @@ details.slot>summary .hd::after{content:"▾";color:var(--muted);margin-left:4px
 nav.tabs button span{white-space:nowrap}
 @media(max-width:600px){nav.tabs button{font-size:11px;padding:6px 2px}.statrow{grid-template-columns:repeat(4,1fr);gap:6px}.stat{padding:8px}.stat b{font-size:18px}.stat .small{font-size:11px;line-height:1.3;display:block}table.t{font-size:13px}table.t th,table.t td{padding:6px 7px}.card h2{font-size:16.5px}.ell{max-width:170px}.hdr-me{max-width:150px}.ex{grid-template-columns:1fr}}
 
+.bellbtn{position:relative;display:inline-flex;align-items:center;margin-right:6px}.bellbtn svg{width:18px;height:18px}.nbadge{position:absolute;top:-4px;right:-4px;background:#e5484d;color:#fff;border-radius:999px;font-size:10.5px;font-weight:700;min-width:17px;height:17px;padding:0 4px;display:flex;align-items:center;justify-content:center}.nbadge[hidden]{display:none}
+.teamc h4{font-size:14px}.pfaces{display:flex;gap:10px;overflow-x:auto;padding:4px 0 2px}.pface{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:56px;font-size:11.5px;text-align:center}.pface span{max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.streaks{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-top:12px}.streaks>div{background:var(--soft);border-radius:12px;padding:8px 10px}.streaks b{display:block;font-size:17px;color:#003faf}.streaks small{font-size:11.5px;color:#4a4f5c}
+.kudo{border-top:1px solid #edf0f6;padding:10px 0}.kudo .kh{display:flex;gap:8px;align-items:center;font-size:13.5px}.kudo .kh>div{flex:1}.kudo .kt{margin:6px 0 0 40px;font-size:14px;line-height:1.5}
+.chkgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;max-height:200px;overflow:auto;font-size:13.5px;border:1px solid #e3e8f2;border-radius:10px;padding:8px}
+.notice{border-top:1px solid #edf0f6;padding:10px 0}.notice.pin{background:#f3f7ff;border-radius:10px;padding:10px;border:0;margin-bottom:6px}.notice .nb{margin:4px 0;font-size:14px;line-height:1.55}
+.nitem{border-top:1px solid #edf0f6;padding:9px 6px;cursor:pointer;font-size:14px}.nitem.unread{background:#f3f7ff;border-radius:8px;font-weight:600}
 .viewas-bar{background:#e8f0ff;color:#003faf;font-size:12.5px;padding:7px 16px;text-align:center;position:sticky;top:0;z-index:60}.viewas-bar a{font-weight:700}
 .va-wrap{display:flex;align-items:center;gap:6px;flex:none;margin-right:6px;padding:5px 8px 5px 10px;border:1px solid #c9d6ee;border-radius:999px;background:#fff;color:#003faf;cursor:pointer}.va-wrap.on{background:#003faf;color:#fff;border-color:#003faf}.va-wrap svg{width:16px;height:16px;flex:none}.va-wrap select{border:0;background:transparent;color:inherit;font:inherit;font-size:12.5px;font-weight:600;padding:0 2px;outline:none;cursor:pointer;max-width:96px}.va-wrap.on select option{color:#262626}.viewas-bar .va-ic{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
 .demo-bar{background:#fff4e0;color:#7a4b00;font-size:12.5px;padding:6px 16px;text-align:center}
@@ -293,7 +300,7 @@ const DEMO = !FIREBASE_CONFIG.apiKey;
 let store;
 
 function makeDemoStore() {
-  const KEY = "iconnex_app_demo_v8";
+  const KEY = "iconnex_app_demo_v9";
   let mem = null;
   const load = () => { if (mem) return mem; const raw = safeLS.get(KEY); try { mem = raw ? JSON.parse(raw) : seed(); } catch { mem = seed(); } return mem; };
   const save = () => safeLS.set(KEY, JSON.stringify(mem));
@@ -493,7 +500,17 @@ function seed() {
     cy1_u_a: { uid: "u_a", cycleId: "cy1", m1Self: { attend: true, ontime: true, permit: true, leave: true, meeting: true, sched: true, reply: true, drive: true, deadline: false, update: true }, m1Mgr: { attend: true, ontime: true, permit: true, leave: true, meeting: true, sched: true, reply: true, drive: true }, finalized: false },
     cy1_u_b: { uid: "u_b", cycleId: "cy1", m1Self: { attend: true, permit: true, leave: true, meeting: true }, m1Mgr: {}, finalized: false }
   };
-  return { users, invites, projects, locations, settings, sessions, busy, schedules, attendance, requests, tasks, cycles, goals, reviews, _auth: {} };
+  const kudos = {
+    k1: { from: "u_pl", to: ["u_a"], text: "Minh Anh lên bản nháp 8 bài fanpage sớm 2 ngày, team kịp gửi khách duyệt trước deadline. Cảm ơn em!", at: Date.now() - 5 * 3600e3 },
+    k2: { from: "u_c", to: ["u_b"], text: "Cảm ơn Đức Bảo đã ở lại hỗ trợ check-in khách ở event Bách Khoa đến cuối buổi.", at: Date.now() - 26 * 3600e3 }
+  };
+  const notices = {
+    n1: { title: "Chào mừng Intern 2026 đến với app iConnex", body: "Chấm công, lịch tuần, task và MSC giờ ở chung một chỗ. Bấm 📖 ở góc trên để xem hướng dẫn.", pinned: true, by: "u_admin", at: Date.now() - 864e5 },
+    n2: { title: "Lịch offline T3, T5 tại Cafe Travi", body: "13:30–17:30, nhớ bật Vị trí chính xác khi check-in.", pinned: false, by: "u_admin", at: Date.now() - 3 * 3600e3 }
+  };
+  const presence = { [`${T(0)}_u_b`]: { uid: "u_b", date: T(0), type: "offline", locationId: "loc_travi", inAt: Date.now() - 2 * 3600e3, outAt: null }, [`${T(0)}_u_c`]: { uid: "u_c", date: T(0), type: "online", locationId: "", inAt: Date.now() - 3600e3, outAt: null } };
+  const notifs = { x1: { to: "u_a", from: "u_pl", kind: "task", text: "📌 Phương Huyền giao cho bạn task “Viết 8 bài content fanpage tháng 12”", tab: "tasks", ref: "t1", at: Date.now() - 7200e3, read: false } };
+  return { users, invites, projects, locations, settings, sessions, busy, schedules, attendance, requests, tasks, cycles, goals, reviews, kudos, notices, presence, notifs, _auth: {} };
 }
 
 /* ---------------- trạng thái ---------------- */
@@ -770,27 +787,29 @@ function render() {
   if (S.profile.role === "pending" || S.profile.active === false) return renderPending();
   if (S.profile.pwChanged === false) return openChangePw(true);
   const tabs = TABS.filter(t => t.who === "all" || (t.who === "intern" && isInternMe()) || (t.who === "msc" && hasMsc()) || (t.who === "admin" && isAdmin()) || (t.who === "staff" && isStaff()));
-  if (!tabs.find(t => t.id === S.tab) && !["profile", "guide"].includes(S.tab)) S.tab = "home";
+  if (!tabs.find(t => t.id === S.tab) && !["profile", "guide", "news"].includes(S.tab)) S.tab = "home";
   const roleTxt = ROLE_TXT[effRole()] || effRole();
   $("#app").innerHTML = `
   ${S.viewAs ? `<div class="viewas-bar"><svg class="va-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg> Đang xem giao diện <b>${esc(ROLE_TXT[S.viewAs])}</b> · xem thử, thao tác không được lưu · <a href="#" id="va-exit">Thoát</a></div>` : ""}
   ${DEMO ? `<div class="demo-bar">Bản demo · dữ liệu mẫu lưu trên máy này · <a href="#" id="reset">Tạo lại dữ liệu mẫu</a></div>` : ""}
   <header class="top"><div class="in">
     <div class="logo">${LOGO_MARK}</div><div class="brand"><span class="wm">${LOGO_WM}</span><small>${esc(roleTxt)}</small></div>
-    <div class="sp"></div>${realAdmin() ? `<label class="va-wrap ${S.viewAs ? "on" : ""}" title="Xem giao diện như vai trò khác"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg><select id="va" aria-label="Xem như vai trò"><option value="">Quản trị</option>${[["pl", "Core team"], ["intern", "Intern"], ["ctv", "CTV"]].map(([r, t]) => `<option value="${r}" ${S.viewAs === r ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : ""}<button class="btn ghost sm ${S.tab === "guide" ? "on" : ""}" id="gd" title="Hướng dẫn">📖<span class="hide-m"> Hướng dẫn</span></button>
+    <div class="sp"></div>${realAdmin() ? `<label class="va-wrap ${S.viewAs ? "on" : ""}" title="Xem giao diện như vai trò khác"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg><select id="va" aria-label="Xem như vai trò"><option value="">Quản trị</option>${[["pl", "Core team"], ["intern", "Intern"], ["ctv", "CTV"]].map(([r, t]) => `<option value="${r}" ${S.viewAs === r ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : ""}<button class="btn ghost sm bellbtn ${S.tab === "news" ? "on" : ""}" id="nt" title="Thông báo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="nbadge" id="nb" ${S.nBadge ? "" : "hidden"}>${S.nBadge || ""}</span></button><button class="btn ghost sm ${S.tab === "guide" ? "on" : ""}" id="gd" title="Hướng dẫn">📖<span class="hide-m"> Hướng dẫn</span></button>
     <div class="hdr-me" id="me" title="Trang cá nhân">${avHtml(S.me.uid)}<span class="n">${esc(S.profile.name)}</span></div>
   </div></header>
   <main class="wrap" id="view"><p class="muted">Đang tải…</p></main>
   <nav class="tabs"><div class="in">${tabs.map(t => `<button data-tab="${t.id}" class="${t.id === S.tab ? "on" : ""}"><span class="ic">${t.ic}</span><span>${t.name}${t.id === "mgr" && S.badge ? `<span class="badge">${S.badge}</span>` : ""}</span></button>`).join("")}</div></nav>`;
   $("#me").onclick = () => { S.tab = "profile"; render(); };
   $("#gd").onclick = () => { S.tab = "guide"; render(); };
+  $("#nt").onclick = () => { S.tab = "news"; render(); };
+  refreshBell();
   const setView = r => { S.viewAs = r || null; S.mgrUid = null; S.evalUid = null; S.tScope = "mine"; S.tab = isAdmin() ? "mgr" : isInternMe() ? "home" : "tasks"; render(); if (r) toast(`Đang xem như ${ROLE_TXT[r]}. Dữ liệu vẫn là của tài khoản bạn.`); };
   $("#va")?.addEventListener("change", e => setView(e.target.value));
   $("#va-exit")?.addEventListener("click", e => { e.preventDefault(); setView(""); });
   $("#reset")?.addEventListener("click", e => { e.preventDefault(); store.reset(); location.reload(); });
   document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; S.mgrUid = null; S.evalUid = null; render(); });
   const v = $("#view");
-  const fn = { home: viewHome, plan: viewPlan, tasks: viewTasks, kpi: viewMyKpi, eval: viewEval, mgr: viewMgr, profile: viewProfileMe, guide: viewGuide }[S.tab];
+  const fn = { home: viewHome, plan: viewPlan, tasks: viewTasks, kpi: viewMyKpi, eval: viewEval, mgr: viewMgr, profile: viewProfileMe, guide: viewGuide, news: viewNews }[S.tab];
   Promise.resolve(fn(v)).catch(e => { console.error(e); v.innerHTML = `<div class="card"><h3>Có lỗi</h3><p class="small muted">${esc(e.message)}</p></div>`; });
 }
 function renderPending() {
@@ -847,6 +866,7 @@ async function viewHome(v) {
     <div id="actions"></div>
     ${DEMO ? `<div class="line small muted" style="margin-top:10px">Demo · giả lập đang đứng ở: <select class="i" id="spot" style="width:auto;padding:3px 8px">${S.locations.map(l => `<option value="${l.id}" ${S.demoSpot === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}<option value="other" ${S.demoSpot === "other" ? "selected" : ""}>Quán khác, chưa lưu</option><option value="real" ${S.demoSpot === "real" ? "selected" : ""}>Vị trí thật của máy</option></select></div>` : ""}
   </div>
+  <div id="teamcard"></div>
   ${todayRecs.length ? `<div class="card"><h3>Các lượt hôm nay</h3><div class="scroll"><table class="t"><tr><th>Loại</th><th>Địa điểm</th><th>Vào</th><th>Ra</th><th>Thời gian</th><th></th></tr>
       ${todayRecs.map(r => `<tr><td>${typeChip(r)}</td><td><span class="ell">${r.type === "offline" ? esc(r.status === "pending" ? r.placeName || "Địa điểm mới" : locName(r.locationId)) : "Online"}</span></td><td>${hm(new Date(r.inAt))}</td><td>${r.outAt ? hm(new Date(r.outAt)) : "—"}</td><td>${fmtDur((r.outAt || Date.now()) - r.inAt)}</td><td>${recFlags(r)}</td></tr>`).join("")}</table></div></div>` : ""}
   <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Yêu cầu xin phép</h3><button class="btn ghost xs" id="rq2">+ Tạo yêu cầu</button></div>
@@ -879,6 +899,7 @@ async function viewHome(v) {
   v.querySelectorAll("[data-cancel]").forEach(b => b.onclick = async () => { await store.del("requests", b.dataset.cancel); toast("Đã huỷ yêu cầu."); render(); });
   const tick = () => { const c = $("#clk"); if (!c) return clearInterval(clockTimer); const n = new Date(); c.textContent = `${hm(n)}:${pad(n.getSeconds())}`; const w = $("#wk"); if (w) w.textContent = fmtDur(worked()); };
   tick(); clockTimer = setInterval(tick, 1000);
+  drawTeamCard($("#teamcard"));
 }
 const typeChip = r => r.type === "offline" ? `<span class="chip">Offline</span>` : `<span class="chip ok">Online</span>`;
 const recFlags = r => [r.status === "pending" ? `<span class="chip warn">Chờ duyệt địa điểm</span>` : "", r.status === "rejected" ? `<span class="chip bad">Không duyệt</span>` : "", r.late ? `<span class="chip warn">Đi muộn</span>` : "", !r.outAt && r.date !== today() ? `<span class="chip bad">Thiếu check-out</span>` : "", r.type === "offline" && r.dist != null && r.status !== "pending" ? `<span class="chip grey">📍 ${Math.round(r.dist)} m</span>` : ""].filter(Boolean).join(" ");
@@ -910,6 +931,7 @@ async function doCheckin(todayRecs) {
     if (hit) {
       const ses = daySessions(today()).find(x => x.locationId === hit.l.id && nm >= toMin(x.start) - S.settings.earlyCheckinMinutes && nm <= toMin(x.end));
       const late = !!ses && !todayRecs.some(r => r.type === "offline" && r.sessionId === ses.id) && nm > toMin(ses.start) + S.settings.lateMinutes;
+      setPresence("offline", hit.l.id);
       await store.add("attendance", { uid: S.me.uid, date: today(), type: "offline", inAt: Date.now(), outAt: null, sessionId: ses?.id || "", locationId: hit.l.id, dist: Math.round(hit.d), acc: Math.round(p.acc || 0), late, status: "ok", deviceId: dev });
       toast(late ? `Đã check-in tại ${hit.l.name} (đi muộn).` : `Đã check-in tại ${hit.l.name}.`); return render();
     }
@@ -943,7 +965,7 @@ async function doCheckin(todayRecs) {
 async function doCheckout(r) {
   let outDist = null;
   if (r.type === "offline" && r.locationId) { try { const p = await getPosition(); const loc = S.locations.find(l => l.id === r.locationId); if (loc) outDist = Math.round(distM(p, loc)); } catch { } }
-  await store.set("attendance", r.id, { outAt: Date.now(), outDist }, true); toast("Đã check-out."); render();
+  await store.set("attendance", r.id, { outAt: Date.now(), outDist }, true); setPresence(null); toast("Đã check-out."); render();
 }
 function openOnlineModal(needPermit) {
   const m = modal(`<h2>Check-in Online</h2>
@@ -956,6 +978,7 @@ function openOnlineModal(needPermit) {
   $("#ok", m).onclick = async () => {
     const did = $("#did", m).value.trim(); if (!did) return toast("Ghi giúp mình hôm nay bạn làm gì nhé.");
     let dev; try { dev = await claimDevice(); } catch (e) { return toast(e.message); }
+    setPresence("online", "");
     await store.add("attendance", { uid: S.me.uid, date: today(), type: "online", inAt: Date.now(), outAt: null, report: { did, blocked: $("#blk", m).value.trim(), deadline: $("#dl", m).value.trim() }, status: "ok", deviceId: dev });
     m.remove(); toast("Đã check-in online."); render();
   };
@@ -1108,7 +1131,12 @@ function viewGuide(v) {
     <p>Checklist ${tot} tiêu chí. Quản lý xác nhận đạt từ <b>${S.settings.m1PassRate || 80}%</b> (${need}/${tot} tiêu chí) thì M1 đạt. Các tiêu chí đo được (đi làm đủ, đúng giờ, xin phép, lịch tuần, deadline task) có gợi ý tự động từ dữ liệu app.</p>
     <h3>Xếp loại</h3>
     <table class="t crit"><tr><th>Loại</th><th>Điều kiện</th><th>Hệ quả</th></tr>${GRADES.map(g => `<tr><td><span class="chip ${g.cls}">${g.g}</span></td><td>${g.rule}</td><td>${g.out}</td></tr>`).join("")}</table>`)}
-  ${isStaff() ? sec("mgr", "7. Dành cho quản lý", `<ul>
+  ${sec("team", "7. Team hôm nay, ghi nhận & thông báo", `<ul>
+    <li><b>Team hôm nay</b> (đầu tab Chấm công): ai đang ở Travi, ai đang làm online. Check-in là bạn hiện ở đây.</li>
+    <li><b>⭐ Ghi nhận ai đó</b>: gửi lời cảm ơn, khen một việc cụ thể cho một hoặc nhiều bạn. Cả team thấy, người được ghi nhận nhận thông báo. Leader có nhãn "Leader".</li>
+    <li><b>Thành tích của bạn</b>: số tuần gửi lịch đúng hạn liên tiếp, số task xong đúng hạn, số lời ghi nhận đã nhận.</li>
+    <li><b>🔔 Chuông</b> ở góc trên: tin chung từ quản trị và cập nhật của riêng bạn (được giao task, có bình luận, xin phép được duyệt, mục tiêu được duyệt, được ghi nhận). Chấm đỏ là số tin chưa đọc.</li></ul>`)}
+  ${isStaff() ? sec("mgr", "8. Dành cho quản lý", `<ul>
     <li><b>Đổi chỗ làm / đi event</b>: Quản lý › Địa điểm & buổi. Thêm địa điểm (đứng tại chỗ bấm "Lấy vị trí tôi đang đứng"), thêm buổi hoặc event, hoặc đổi địa điểm của buổi cố định.</li>
     <li><b>Core team</b>: không bắt buộc check-in, không đăng ký lịch tuần. Có MSC 4M · 2S · 1C, cả 4 Must đều là mục tiêu công việc tự viết (không có M1 thái độ). Xem được Dự án, Lịch team, Thành viên; không xem chấm công, báo cáo và không duyệt.</li>
     <li><b>CTV / Freelancer</b>: không check-in, không đăng ký lịch, không đánh giá MSC. Chỉ dùng Task.</li>
@@ -1119,6 +1147,116 @@ function viewGuide(v) {
     <li><b>Dự án</b>: màu, PL và vai trò từng người. Ai cũng tạo được dự án và tự chọn vai; PL của dự án gán vai cho người khác.</li></ul>`) : ""}
   </div>`;
   if (S.guideOpen) { const el = $("#g-" + S.guideOpen, v); if (el) setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "start" }), 50); S.guideOpen = null; }
+}
+
+
+/* ================= CỘNG ĐỒNG: có mặt hôm nay, ghi nhận, thông báo ================= */
+const TSTATUS_TXT = { todo: "Chưa làm", doing: "Đang làm", review: "Chờ duyệt", done: "Xong" };
+const meName = () => shortName(S.me.uid);
+const shortName = uid => { const n = userName(uid); const m = n.match(/\(([^)]+)\)/); if (m && !/mẫu/i.test(m[1])) return m[1]; return n.replace(/\s*\([^)]*\)/g, "").trim().split(" ").slice(-2).join(" "); };
+const ago = t => { const d = (Date.now() - t) / 6e4; return d < 1 ? "vừa xong" : d < 60 ? `${Math.floor(d)} phút trước` : d < 1440 ? `${Math.floor(d / 60)} giờ trước` : d < 10080 ? `${Math.floor(d / 1440)} ngày trước` : fmtDate(ymd(new Date(t))); };
+async function notify(to, kind, text, tab = "news", ref = "") {
+  if (S.viewAs) return;
+  for (const u of uniq([].concat(to || [])).filter(x => x && x !== S.me.uid)) {
+    try { await store.add("notifs", { to: u, from: S.me.uid, kind, text, tab, ref: ref || "", at: Date.now(), read: false }); } catch (e) { console.warn("notify", e); }
+  }
+}
+async function setPresence(type, locId) {
+  if (S.viewAs) return;
+  const id = `${today()}_${S.me.uid}`;
+  try {
+    const cur = await store.get("presence", id);
+    await store.set("presence", id, type ? { uid: S.me.uid, date: today(), type, locationId: locId || "", inAt: cur?.inAt || Date.now(), outAt: null, at: Date.now() } : { ...(cur || { uid: S.me.uid, date: today() }), outAt: Date.now(), at: Date.now() });
+  } catch (e) { console.warn("presence", e); }
+}
+const isLeaderU = uid => { const u = S.users.find(x => x.id === uid); return ["admin", "pl"].includes(u?.role) || S.projects.some(p => pPLs(p).includes(uid)); };
+async function myStreaks() {
+  const out = { sched: 0, onTime: 0, done: 0, kudos: 0 };
+  try {
+    if (isInternMe()) {
+      const sc = (await store.list("schedules", [["uid", "==", S.me.uid]])).filter(x => x.submittedAt && x.submittedAt <= +regDeadline(new Date(x.week + "T00:00:00"))).map(x => x.week).sort().reverse();
+      let w = sc[0];
+      for (const x of sc) { if (x === w) { out.sched++; w = ymd(addDays(new Date(w + "T00:00:00"), -7)); } else break; }
+    }
+    const ks = (await store.list("tasks")).filter(k => (k.assignees || []).includes(S.me.uid) && k.status === "done");
+    out.done = ks.length; out.onTime = ks.filter(k => !k.due || (k.doneAt || 0) <= +new Date(k.due + "T23:59:59")).length;
+    out.kudos = (await store.list("kudos")).filter(k => (k.to || []).includes(S.me.uid)).length;
+  } catch (e) { console.warn(e); }
+  return out;
+}
+async function drawTeamCard(el) {
+  if (!el) return;
+  let pres = [], kd = [], st = null;
+  try { [pres, kd, st] = await Promise.all([store.list("presence", [["date", "==", today()]]), store.list("kudos"), myStreaks()]); } catch (e) { console.warn(e); }
+  if (!el.isConnected) return;
+  const here = pres.filter(x => !x.outAt), off = here.filter(x => x.type === "offline"), on = here.filter(x => x.type === "online");
+  const face = x => `<div class="pface" title="${esc(userName(x.uid))}">${avHtml(x.uid)}<span>${esc(shortName(x.uid))}</span></div>`;
+  kd.sort((a, b) => b.at - a.at);
+  el.innerHTML = `<div class="card teamc">
+    <div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Team hôm nay</h3><button class="btn xs" id="kgive">⭐ Ghi nhận ai đó</button></div>
+    <div class="small muted" style="margin:8px 0 6px">📍 Ở ${esc(locName(S.settings.defaultLocationId))} · ${off.length} người${on.length ? ` &nbsp;·&nbsp; 💻 Online · ${on.length} người` : ""}</div>
+    ${here.length ? `<div class="pfaces">${[...off, ...on].map(face).join("")}</div>` : `<div class="small muted">Chưa ai check-in hôm nay. Bạn mở hàng nhé!</div>`}
+    ${st ? `<div class="streaks">${isInternMe() ? `<div><b>🔥 ${st.sched}</b><small>tuần gửi lịch đúng hạn liên tiếp</small></div>` : ""}<div><b>✅ ${st.onTime}/${st.done}</b><small>task xong đúng hạn</small></div><div><b>⭐ ${st.kudos}</b><small>lời ghi nhận nhận được</small></div></div>` : ""}
+    <h4 style="margin:14px 0 6px">⭐ Ghi nhận gần đây</h4>
+    ${kd.length ? kd.slice(0, 5).map(k => `<div class="kudo"><div class="kh">${avHtml(k.from)}<div><b>${esc(shortName(k.from))}</b>${isLeaderU(k.from) ? ` <span class="chip ok xs">Leader</span>` : ""} → <b>${(k.to || []).map(u => esc(shortName(u))).join(", ")}</b><div class="small muted">${ago(k.at)}</div></div>${k.from === S.me.uid || isAdmin() ? `<button class="btn ghost xs" data-kdel="${k.id}" title="Xoá">✕</button>` : ""}</div><div class="kt">${esc(k.text)}</div></div>`).join("") : `<div class="small muted">Chưa có lời ghi nhận nào. Thấy ai làm tốt, hỗ trợ bạn hay chạy deadline giỏi thì gửi một lời ghi nhận nhé.</div>`}
+  </div>`;
+  $("#kgive", el).onclick = openKudos;
+  el.querySelectorAll("[data-kdel]").forEach(b => b.onclick = async () => { if (!confirmBox("Xoá lời ghi nhận này?")) return; await store.del("kudos", b.dataset.kdel); drawTeamCard(el); });
+}
+function openKudos() {
+  const people = sortPeople(S.users.filter(u => u.id !== S.me.uid && u.active !== false && u.role !== "pending"));
+  const m = modal(`<h2>⭐ Gửi lời ghi nhận</h2>
+    <p class="small muted" style="margin-top:0">Ghi nhận một việc cụ thể: ai đã làm gì tốt, giúp bạn điều gì. Cả team sẽ thấy và người được ghi nhận nhận được thông báo.</p>
+    <label class="f">Gửi tới</label><div class="chkgrid" id="kto">${people.map(u => `<label><input type="checkbox" value="${u.id}"> ${esc(u.name)}</label>`).join("") || `<span class="small muted">Chưa có thành viên nào đăng nhập.</span>`}</div>
+    <label class="f">Lời ghi nhận</label><textarea class="i" id="ktx" maxlength="300" placeholder="VD: Cảm ơn Hiếu đã làm xong bộ visual iNext trước hạn 2 ngày, team kịp gửi khách duyệt."></textarea>
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" id="x">Huỷ</button><button class="btn" id="ok">Gửi ghi nhận</button></div>`);
+  $("#x", m).onclick = () => m.remove();
+  $("#ok", m).onclick = async () => {
+    const to = [...m.querySelectorAll("#kto input:checked")].map(i => i.value), text = $("#ktx", m).value.trim();
+    if (!to.length) return toast("Chọn người bạn muốn ghi nhận.");
+    if (text.length < 10) return toast("Viết cụ thể hơn một chút: bạn ấy đã làm gì tốt?");
+    await store.add("kudos", { from: S.me.uid, to, text, at: Date.now() });
+    notify(to, "kudos", `⭐ ${meName()} ghi nhận bạn: ${text.slice(0, 90)}`, "home");
+    m.remove(); toast("Đã gửi lời ghi nhận. Cảm ơn bạn!"); render();
+  };
+}
+let bellAt = 0;
+async function refreshBell(force) {
+  if (!S.me || (!force && Date.now() - bellAt < 60e3 && S.nBadgeReady)) return paintBell();
+  bellAt = Date.now();
+  try {
+    const [ns, nt] = await Promise.all([store.list("notifs", [["to", "==", S.me.uid]]), store.list("notices")]);
+    const seen = +(safeLS.get("iconnex_notice_seen_" + S.me.uid) || 0);
+    S.myNotifs = ns.sort((a, b) => b.at - a.at); S.notices = nt.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.at - a.at);
+    S.nBadge = ns.filter(n => !n.read).length + nt.filter(n => n.at > seen && n.by !== S.me.uid).length; S.nBadgeReady = true;
+  } catch (e) { console.warn("bell", e); }
+  paintBell();
+}
+function paintBell() {
+  const b = $("#nb"); if (b) { b.textContent = S.nBadge || ""; b.hidden = !S.nBadge; }
+  try { if (navigator.setAppBadge) S.nBadge ? navigator.setAppBadge(S.nBadge) : navigator.clearAppBadge(); } catch { }
+}
+async function viewNews(v) {
+  await refreshBell(true);
+  const ns = S.myNotifs || [], nt = S.notices || [];
+  v.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Thông báo</h2>${isAdmin() ? `<button class="btn xs" id="nadd">＋ Đăng thông báo</button>` : ""}</div>
+    <p class="small muted" style="margin:6px 0 0">Tin chung từ quản trị và các cập nhật liên quan tới bạn: task được giao, bình luận, duyệt xin phép, duyệt mục tiêu, lời ghi nhận.</p></div>
+  <div class="card"><h3>📣 Tin chung</h3>${nt.length ? nt.slice(0, 20).map(n => `<div class="notice ${n.pinned ? "pin" : ""}"><div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:flex-start"><b>${n.pinned ? "📌 " : ""}${esc(n.title)}</b>${isAdmin() ? `<span style="flex:none"><button class="btn ghost xs" data-npin="${n.id}">${n.pinned ? "Bỏ ghim" : "Ghim"}</button><button class="btn ghost xs" data-ndel="${n.id}">Xoá</button></span>` : ""}</div><div class="nb">${esc(n.body || "").replace(/\n/g, "<br>")}</div><div class="small muted">${esc(shortName(n.by))} · ${ago(n.at)}</div></div>`).join("") : `<div class="small muted">Chưa có tin chung.</div>`}</div>
+  <div class="card"><h3>🔔 Của bạn</h3>${ns.length ? ns.slice(0, 40).map(n => `<div class="nitem ${n.read ? "" : "unread"}" data-go="${esc(n.tab || "home")}"><div>${esc(n.text)}</div><div class="small muted">${ago(n.at)}</div></div>`).join("") : `<div class="small muted">Chưa có thông báo nào cho bạn.</div>`}</div>`;
+  safeLS.set("iconnex_notice_seen_" + S.me.uid, String(Date.now()));
+  if (!S.viewAs) for (const n of ns.filter(n => !n.read)) { try { await store.set("notifs", n.id, { read: true }, true); } catch { } }
+  S.nBadge = 0; paintBell();
+  v.querySelectorAll("[data-go]").forEach(d => d.onclick = () => { S.tab = d.dataset.go; render(); });
+  $("#nadd", v)?.addEventListener("click", () => {
+    const m = modal(`<h2>Đăng thông báo</h2><label class="f">Tiêu đề</label><input class="i" id="ntt" maxlength="120" placeholder="VD: Từ tuần sau họp team chuyển sang 21:30 thứ 2">
+      <label class="f">Nội dung</label><textarea class="i" id="nbd" style="min-height:120px" placeholder="Chi tiết thay đổi, ai cần làm gì, hạn khi nào"></textarea>
+      <label class="row small" style="margin-top:8px;gap:6px"><input type="checkbox" id="npn"> Ghim lên đầu</label>
+      <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" id="x">Huỷ</button><button class="btn" id="ok">Đăng</button></div>`);
+    $("#x", m).onclick = () => m.remove();
+    $("#ok", m).onclick = async () => { const title = $("#ntt", m).value.trim(); if (!title) return toast("Nhập tiêu đề."); await store.add("notices", { title, body: $("#nbd", m).value.trim(), pinned: $("#npn", m).checked, by: S.me.uid, at: Date.now() }); m.remove(); toast("Đã đăng. Cả team sẽ thấy chấm đỏ ở chuông."); render(); };
+  });
+  v.querySelectorAll("[data-ndel]").forEach(b => b.onclick = async () => { if (!confirmBox("Xoá thông báo này?")) return; await store.del("notices", b.dataset.ndel); render(); });
+  v.querySelectorAll("[data-npin]").forEach(b => b.onclick = async () => { const n = nt.find(x => x.id === b.dataset.npin); await store.set("notices", n.id, { pinned: !n.pinned }, true); render(); });
 }
 
 /* ================= LỊCH ================= */
@@ -1395,7 +1533,7 @@ function openTask(k, preTitle) {
   }
   $("#x", m).onclick = () => m.remove();
   $("#tdel", m)?.addEventListener("click", async () => { if (!confirmBox("Xoá task này?")) return; await store.del("tasks", k.id); m.remove(); render(); });
-  $("#cms", m)?.addEventListener("click", async () => { const t = $("#cmt", m).value.trim(); if (!t) return; await store.set("tasks", k.id, { comments: [...(k.comments || []), { uid: S.me.uid, at: Date.now(), text: t }], updatedAt: Date.now() }, true); m.remove(); render(); const nk = await store.get("tasks", k.id); openTask(nk); });
+  $("#cms", m)?.addEventListener("click", async () => { const t = $("#cmt", m).value.trim(); if (!t) return; await store.set("tasks", k.id, { comments: [...(k.comments || []), { uid: S.me.uid, at: Date.now(), text: t }], updatedAt: Date.now() }, true); notify(uniq([...(k.assignees || []), k.createdBy, ...(k.comments || []).map(c => c.uid)]), "comment", `💬 ${meName()} bình luận task “${k.title}”: ${t.slice(0, 80)}`, "tasks", k.id); m.remove(); render(); const nk = await store.get("tasks", k.id); openTask(nk); });
   $("#ok", m)?.addEventListener("click", async () => {
     const title = $("#tt", m).value.trim(); if (!title) return toast("Nhập tên task.");
     const assignees = [...m.querySelectorAll("#ta input:checked")].map(i => i.value);
@@ -1407,7 +1545,11 @@ function openTask(k, preTitle) {
     const gsel = $("#tgoal", m)?.value || "";
     const goalIds = [...(k?.goalIds || []).filter(g => !myGoal(g)), ...(gsel ? [gsel] : [])];
     const data = { goalIds, title, projectId: $("#tp", m).value, status: st, due: $("#td", m).value, priority: $("#tpr", m).value, cat, link, assignees, notes: $("#tn", m).value, updatedAt: Date.now(), doneAt: st === "done" ? (k?.doneAt || Date.now()) : null };
-    if (isNew) await store.add("tasks", { ...data, comments: [], createdBy: S.me.uid, createdAt: Date.now() }); else await store.set("tasks", k.id, data, true);
+    let tid = k?.id;
+    if (isNew) tid = await store.add("tasks", { ...data, comments: [], createdBy: S.me.uid, createdAt: Date.now() }); else await store.set("tasks", k.id, data, true);
+    const added = assignees.filter(u => !(k?.assignees || []).includes(u));
+    notify(added, "task", `📌 ${meName()} giao cho bạn task “${title}”`, "tasks", tid);
+    if (!isNew && st !== k.status) notify(uniq([...(k.assignees || []), k.createdBy]).filter(u => !added.includes(u)), "task", `🔄 Task “${title}” chuyển sang ${TSTATUS_TXT[st] || st}`, "tasks", tid);
     m.remove(); toast("Đã lưu task."); render();
   });
 }
@@ -1626,8 +1768,8 @@ async function viewEvalMember(v, c, uid) {
   const setMgr = async patch => { const cur = (await store.get("reviews", rid)) || {}; await store.set("reviews", rid, { uid, cycleId: c.id, m1Mgr: { ...(cur.m1Mgr || {}), ...patch }, updatedAt: Date.now() }, true); };
   v.querySelectorAll("[data-mgr]").forEach(cb => cb.onchange = async () => { await setMgr({ [cb.dataset.mgr]: cb.checked }); render(); });
   $("#auto", v)?.addEventListener("click", async () => { const p = {}; m1Items().forEach(i => { const ev = autoEvidence(i.auto, st); if (ev) p[i.id] = ev.ok; }); await setMgr(p); toast("Đã tick các tiêu chí tự động. Các tiêu chí còn lại bạn tick tay."); render(); });
-  v.querySelectorAll("[data-appr]").forEach(b => b.onclick = async () => { const fb = v.querySelector(`[data-fb="${b.dataset.appr}"]`)?.value.trim() || ""; await store.set("goals", b.dataset.appr, { status: "approved", feedback: fb || "OK", reviewedBy: S.me.uid, updatedAt: Date.now() }, true); toast("Đã duyệt mục tiêu."); render(); });
-  v.querySelectorAll("[data-rev]").forEach(b => b.onclick = async () => { const fb = v.querySelector(`[data-fb="${b.dataset.rev}"]`).value.trim(); if (!fb) return toast("Ghi feedback để intern biết cần sửa gì."); await store.set("goals", b.dataset.rev, { status: "revise", feedback: fb, reviewedBy: S.me.uid, updatedAt: Date.now() }, true); toast("Đã gửi feedback."); render(); });
+  v.querySelectorAll("[data-appr]").forEach(b => b.onclick = async () => { const fb = v.querySelector(`[data-fb="${b.dataset.appr}"]`)?.value.trim() || ""; const g0 = await store.get("goals", b.dataset.appr); if (g0) notify(g0.uid, "goal", `🎯 Mục tiêu “${g0.title || ""}” đã được duyệt`, "kpi", b.dataset.appr); await store.set("goals", b.dataset.appr, { status: "approved", feedback: fb || "OK", reviewedBy: S.me.uid, updatedAt: Date.now() }, true); toast("Đã duyệt mục tiêu."); render(); });
+  v.querySelectorAll("[data-rev]").forEach(b => b.onclick = async () => { const fb = v.querySelector(`[data-fb="${b.dataset.rev}"]`).value.trim(); if (!fb) return toast("Ghi feedback để intern biết cần sửa gì."); const g0 = await store.get("goals", b.dataset.rev); if (g0) notify(g0.uid, "goal", `✏️ Mục tiêu “${g0.title || ""}” cần sửa: ${fb.slice(0, 80)}`, "kpi", b.dataset.rev); await store.set("goals", b.dataset.rev, { status: "revise", feedback: fb, reviewedBy: S.me.uid, updatedAt: Date.now() }, true); toast("Đã gửi feedback."); render(); });
   v.querySelectorAll("[data-unappr]").forEach(b => b.onclick = async () => { await store.set("goals", b.dataset.unappr, { status: "pending", result: null }, true); render(); });
   v.querySelectorAll("[data-res]").forEach(b => b.onclick = async () => { const [id, r] = b.dataset.res.split("|"); await store.set("goals", id, { result: r, resultNote: v.querySelector(`[data-rn="${id}"]`).value.trim(), reviewedBy: S.me.uid }, true); render(); });
   v.querySelectorAll("[data-rn]").forEach(i => i.onchange = async () => { await store.set("goals", i.dataset.rn, { resultNote: i.value.trim() }, true); toast("Đã lưu nhận xét."); });
@@ -1820,7 +1962,7 @@ async function viewApprove(v) {
     ${goals.length ? goals.map(g => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><span class="lv ${g.level}">${SLOTS.find(s => s.id === g.slot)?.name}</span><div style="flex:1;min-width:200px"><b>${esc(g.title)}</b><div class="small muted">${esc(userName(g.uid))} · ${esc(g.target)}</div></div><button class="btn sm" data-g="${g.uid}|${g.cycleId}">Mở để duyệt</button></div>`).join("") : `<p class="muted small">Không có mục tiêu chờ duyệt.</p>`}</div>
   ${pend.length ? `<div class="card"><h2>Email đăng nhập nhưng chưa được mời</h2>${pend.map(u => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="flex:1"><b>${esc(u.name)}</b><div class="small muted">${esc(u.email)}</div></div>${isAdmin() ? `<button class="btn sm" data-acc="${u.id}">Thêm vào team</button><button class="btn ghost sm" data-rej="${u.id}">Chặn</button>` : `<span class="small muted">Quản trị xử lý</span>`}</div>`).join("")}</div>` : ""}`;
   const done = async () => { await loadShared(); render(); };
-  v.querySelectorAll("[data-ok],[data-no]").forEach(b => b.onclick = async () => { const id = b.dataset.ok || b.dataset.no; await store.set("requests", id, { status: b.dataset.ok ? "approved" : "rejected", reviewNote: v.querySelector(`[data-note="${id}"]`).value.trim(), reviewedBy: S.me.uid, reviewedAt: Date.now() }, true); toast(b.dataset.ok ? "Đã duyệt." : "Đã từ chối."); done(); });
+  v.querySelectorAll("[data-ok],[data-no]").forEach(b => b.onclick = async () => { const id = b.dataset.ok || b.dataset.no; const rq0 = await store.get("requests", id); if (rq0) notify(rq0.uid, "request", `${b.dataset.ok ? "✅" : "❌"} Yêu cầu ${REQ[rq0.type] || ""} ngày ${fmtDate(rq0.date)} ${b.dataset.ok ? "đã được duyệt" : "không được duyệt"}`, "home", id); await store.set("requests", id, { status: b.dataset.ok ? "approved" : "rejected", reviewNote: v.querySelector(`[data-note="${id}"]`).value.trim(), reviewedBy: S.me.uid, reviewedAt: Date.now() }, true); toast(b.dataset.ok ? "Đã duyệt." : "Đã từ chối."); done(); });
   v.querySelectorAll("[data-aok],[data-ano]").forEach(b => b.onclick = async () => { const id = b.dataset.aok || b.dataset.ano; await store.set("attendance", id, { status: b.dataset.aok ? "ok" : "rejected", reviewedBy: S.me.uid, reviewedAt: Date.now() }, true); toast(b.dataset.aok ? "Đã duyệt check-in." : "Đã từ chối check-in."); done(); });
   v.querySelectorAll("[data-asave]").forEach(b => b.onclick = async () => {
     const r = atts.find(x => x.id === b.dataset.asave); if (!r?.gps) return;
