@@ -6,8 +6,8 @@
 <title>iConnex · Chấm công, Task &amp; MSC</title>
 <meta name="theme-color" content="#003faf">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="favicon-32.png?v=2" type="image/png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<link rel="icon" href="favicon-32.png?v=3" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
 <meta name="apple-mobile-web-app-title" content="iConnex">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -150,7 +150,7 @@ table.t td .ell,.ell{display:inline-block;max-width:260px;overflow:hidden;text-o
 .gbtn{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--ink)!important}
 .ordiv{display:flex;align-items:center;gap:10px;margin:14px 0 6px;color:var(--muted);font-size:12.5px}.ordiv:before,.ordiv:after{content:"";flex:1;height:1px;background:var(--line)}
 .pwwrap{position:relative}.pwwrap .i{padding-right:46px}
-.pwwrap .eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:18px;cursor:pointer;padding:6px;opacity:.55}.pwwrap .eye.on{opacity:1}
+.pwwrap .eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;padding:6px;color:#6b7280;display:flex;line-height:0}.pwwrap .eye svg{width:20px;height:20px}.pwwrap .eye .ic-eyeoff{display:none}.pwwrap .eye.on{color:#003faf}.pwwrap .eye.on .ic-eye{display:none}.pwwrap .eye.on .ic-eyeoff{display:block}
 .glink{margin-top:8px;padding:8px 10px;border-radius:10px;background:#f6f8fc}
 .btn.big{padding:13px 16px;font-size:15.5px}
 .viewsw{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
@@ -180,6 +180,8 @@ details.slot>summary .hd::after{content:"▾";color:var(--muted);margin-left:4px
 nav.tabs button span{white-space:nowrap}
 @media(max-width:600px){nav.tabs button{font-size:11px;padding:6px 2px}.statrow{grid-template-columns:repeat(4,1fr);gap:6px}.stat{padding:8px}.stat b{font-size:18px}.stat .small{font-size:11px;line-height:1.3;display:block}table.t{font-size:13px}table.t th,table.t td{padding:6px 7px}.card h2{font-size:16.5px}.ell{max-width:170px}.hdr-me{max-width:150px}.ex{grid-template-columns:1fr}}
 
+.viewas-bar{background:#e8f0ff;color:#003faf;font-size:12.5px;padding:7px 16px;text-align:center;position:sticky;top:0;z-index:60}.viewas-bar a{font-weight:700}
+.va-wrap{display:flex;align-items:center;gap:6px;flex:none;margin-right:6px;padding:5px 8px 5px 10px;border:1px solid #c9d6ee;border-radius:999px;background:#fff;color:#003faf;cursor:pointer}.va-wrap.on{background:#003faf;color:#fff;border-color:#003faf}.va-wrap svg{width:16px;height:16px;flex:none}.va-wrap select{border:0;background:transparent;color:inherit;font:inherit;font-size:12.5px;font-weight:600;padding:0 2px;outline:none;cursor:pointer;max-width:96px}.va-wrap.on select option{color:#262626}.viewas-bar .va-ic{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
 .demo-bar{background:#fff4e0;color:#7a4b00;font-size:12.5px;padding:6px 16px;text-align:center}
 .pick{display:flex;flex-wrap:wrap;gap:6px}
 .pick label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;cursor:pointer}
@@ -500,8 +502,11 @@ const S = {
   tab: "home", mgrTab: "live", mgrUid: null, evalUid: null, cycleId: null, demoFakeGps: true, weekOffset: 1, teamWeekOffset: 0,
   reportMonth: today().slice(0, 7), brush: "online", tScope: "mine", tView: safeLS.get("iconnex_tview") || (typeof innerWidth !== "undefined" && innerWidth < 700 ? "list" : "board"), tPerson: "", tShowDone: true, badge: 0
 };
-const isStaff = () => ["admin", "pl"].includes(S.profile?.role);
-const isAdmin = () => S.profile?.role === "admin";
+// "Xem như vai trò": chỉ quản trị thật mới bật được; đổi giao diện, không đổi quyền dữ liệu
+const realAdmin = () => S.profile?.role === "admin";
+const effRole = () => (realAdmin() && S.viewAs) || S.profile?.role;
+const isStaff = () => ["admin", "pl"].includes(effRole());
+const isAdmin = () => effRole() === "admin";
 const isStaffRole = u => ["admin", "pl"].includes(u?.role);
 const MEMBER_ROLES = ["intern", "ctv", "pl"];
 const ROLE_TXT = { admin: "Quản trị", pl: "Core team", ctv: "CTV / Freelancer", intern: "Intern", pending: "Chờ duyệt" };
@@ -519,10 +524,10 @@ const projName = id => S.projects.find(p => p.id === id)?.name || "Không thuộ
 const members = () => sortPeople(S.users.filter(u => MEMBER_ROLES.includes(u.role) && u.active !== false));
 // Chỉ Intern đăng ký lịch tuần, bị tính buổi offline bắt buộc và đánh giá MSC. PL, CTV/Freelancer thì không.
 const interns = () => S.users.filter(u => u.role === "intern" && u.active !== false);
-const isInternMe = () => S.profile?.role === "intern";
+const isInternMe = () => effRole() === "intern";
 // MSC áp dụng cho Intern và Core team. Core team: 4M 2S 1C đều là mục tiêu tự viết, không có M1 thái độ & chuyên cần.
 const mscPeople = () => sortPeople(S.users.filter(u => ["intern", "pl"].includes(u.role) && u.active !== false));
-const hasMsc = () => ["intern", "pl"].includes(S.profile?.role);
+const hasMsc = () => ["intern", "pl"].includes(effRole());
 const isCoreU = u => u?.role === "pl";
 const ROLE_ORDER = { admin: 0, pl: 1, ctv: 2, intern: 3, pending: 4 };
 const adminRank = u => { const i = ADMIN_EMAILS.indexOf((u.email || "").toLowerCase()); return i >= 0 ? i : /emily/i.test(u.name || "") ? -1 : 9; };
@@ -620,6 +625,10 @@ const gradeChip = (gr, final) => `<span class="chip ${gr.info.cls}" title="${esc
 async function boot() {
   try { store = DEMO ? makeDemoStore() : await makeFirebaseStore(); }
   catch (e) { $("#app").innerHTML = `<div class="login"><div class="card box"><h2>Không khởi động được</h2><p class="muted">${esc(e.message)}</p></div></div>`; return; }
+  for (const k of ["set", "add", "del"]) {
+    const f = store[k].bind(store);
+    store[k] = (...a) => S.viewAs ? (toast(`Đang xem thử giao diện ${ROLE_TXT[S.viewAs]}: thao tác này không được lưu. Bấm Thoát để quay lại quản trị.`), Promise.reject(new Error("Đang ở chế độ xem thử, không lưu."))) : f(...a);
+  }
   store.onAuth(async u => {
     S.me = u;
     if (!u) return renderLogin();
@@ -678,7 +687,7 @@ function renderLogin() {
       <div class="ordiv"><span>hoặc dùng email và mật khẩu</span></div>
       <p class="muted small">Dùng <b>đúng email cá nhân bạn đã điền trong sheet Thông tin thành viên</b> của iConnex. Email khác sẽ báo "chưa có trong danh sách". Lần đầu, mật khẩu là <b>12345678</b>; app gửi thư xác minh tới email đó và bắt đổi mật khẩu mới. Nếu email đó là Gmail, bấm <b>Đăng nhập bằng Google</b> cho nhanh.</p>
       <label class="f">Email</label><input class="i" id="em" type="email" placeholder="ban@gmail.com" autocomplete="username">
-      <label class="f">Mật khẩu</label><div class="pwwrap"><input class="i" id="pw" type="password" placeholder="Lần đầu: 12345678" autocomplete="current-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1">👁</button></div>
+      <label class="f">Mật khẩu</label><div class="pwwrap"><input class="i" id="pw" type="password" placeholder="Lần đầu: 12345678" autocomplete="current-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1"><svg class="ic-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="ic-eyeoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.2 3.2"/><path d="M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M2 2l20 20"/></svg></button></div>
       <button class="btn big" id="send" style="margin-top:14px">Đăng nhập</button>
       <div class="row" style="margin-top:10px;justify-content:flex-end"><a href="#" id="forgot" class="small">Quên mật khẩu?</a></div>
       ${DEMO ? `<p class="small muted" style="margin-top:14px">Bản demo, chưa kết nối Firebase. Chọn nhanh một vai trò, hoặc đăng nhập <b>intern01@demo.iconnex</b> / <b>12345678</b> (Ngô Minh Hằng, Intern 2026) để thử luồng đăng nhập lần đầu và đổi mật khẩu.</p>
@@ -723,9 +732,9 @@ function renderVerify(u) {
 function openChangePw(forced) {
   const html = `<h2>${forced ? "Đổi mật khẩu lần đầu" : "Đổi mật khẩu"}</h2>
     ${forced ? `<p class="small muted" style="margin-top:0">Bạn đang dùng mật khẩu mặc định. Đặt mật khẩu riêng để không ai khác đăng nhập được bằng email của bạn.</p>` : ""}
-    <label class="f">Mật khẩu hiện tại</label><div class="pwwrap"><input class="i" id="op" type="password" value="${forced ? "" : ""}" placeholder="${forced ? "12345678" : ""}" autocomplete="current-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1">👁</button></div>
-    <label class="f">Mật khẩu mới (ít nhất 8 ký tự)</label><div class="pwwrap"><input class="i" id="np" type="password" autocomplete="new-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1">👁</button></div>
-    <label class="f">Nhập lại mật khẩu mới</label><div class="pwwrap"><input class="i" id="np2" type="password" autocomplete="new-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1">👁</button></div>
+    <label class="f">Mật khẩu hiện tại</label><div class="pwwrap"><input class="i" id="op" type="password" value="${forced ? "" : ""}" placeholder="${forced ? "12345678" : ""}" autocomplete="current-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1"><svg class="ic-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="ic-eyeoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.2 3.2"/><path d="M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M2 2l20 20"/></svg></button></div>
+    <label class="f">Mật khẩu mới (ít nhất 8 ký tự)</label><div class="pwwrap"><input class="i" id="np" type="password" autocomplete="new-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1"><svg class="ic-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="ic-eyeoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.2 3.2"/><path d="M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M2 2l20 20"/></svg></button></div>
+    <label class="f">Nhập lại mật khẩu mới</label><div class="pwwrap"><input class="i" id="np2" type="password" autocomplete="new-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1"><svg class="ic-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="ic-eyeoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.2 3.2"/><path d="M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M2 2l20 20"/></svg></button></div>
     <div class="row" style="margin-top:14px">${forced ? `<button class="btn ghost" id="lo">Đăng xuất</button>` : ""}<span class="sp"></span>${forced ? "" : `<button class="btn ghost" id="x">Huỷ</button>`}<button class="btn" id="ok">Lưu mật khẩu mới</button></div>`;
   let m;
   if (forced) { $("#app").innerHTML = `<div class="login"><div class="box"><div class="brandbig"><div class="logo">${LOGO_MARK}</div><span class="wm">${LOGO_WM}</span></div><div class="card">${html}</div></div></div>`; m = $("#app"); }
@@ -762,18 +771,22 @@ function render() {
   if (S.profile.pwChanged === false) return openChangePw(true);
   const tabs = TABS.filter(t => t.who === "all" || (t.who === "intern" && isInternMe()) || (t.who === "msc" && hasMsc()) || (t.who === "admin" && isAdmin()) || (t.who === "staff" && isStaff()));
   if (!tabs.find(t => t.id === S.tab) && !["profile", "guide"].includes(S.tab)) S.tab = "home";
-  const roleTxt = ROLE_TXT[S.profile.role] || S.profile.role;
+  const roleTxt = ROLE_TXT[effRole()] || effRole();
   $("#app").innerHTML = `
+  ${S.viewAs ? `<div class="viewas-bar"><svg class="va-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg> Đang xem giao diện <b>${esc(ROLE_TXT[S.viewAs])}</b> · xem thử, thao tác không được lưu · <a href="#" id="va-exit">Thoát</a></div>` : ""}
   ${DEMO ? `<div class="demo-bar">Bản demo · dữ liệu mẫu lưu trên máy này · <a href="#" id="reset">Tạo lại dữ liệu mẫu</a></div>` : ""}
   <header class="top"><div class="in">
     <div class="logo">${LOGO_MARK}</div><div class="brand"><span class="wm">${LOGO_WM}</span><small>${esc(roleTxt)}</small></div>
-    <div class="sp"></div><button class="btn ghost sm ${S.tab === "guide" ? "on" : ""}" id="gd" title="Hướng dẫn">📖<span class="hide-m"> Hướng dẫn</span></button>
+    <div class="sp"></div>${realAdmin() ? `<label class="va-wrap ${S.viewAs ? "on" : ""}" title="Xem giao diện như vai trò khác"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg><select id="va" aria-label="Xem như vai trò"><option value="">Quản trị</option>${[["pl", "Core team"], ["intern", "Intern"], ["ctv", "CTV"]].map(([r, t]) => `<option value="${r}" ${S.viewAs === r ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : ""}<button class="btn ghost sm ${S.tab === "guide" ? "on" : ""}" id="gd" title="Hướng dẫn">📖<span class="hide-m"> Hướng dẫn</span></button>
     <div class="hdr-me" id="me" title="Trang cá nhân">${avHtml(S.me.uid)}<span class="n">${esc(S.profile.name)}</span></div>
   </div></header>
   <main class="wrap" id="view"><p class="muted">Đang tải…</p></main>
   <nav class="tabs"><div class="in">${tabs.map(t => `<button data-tab="${t.id}" class="${t.id === S.tab ? "on" : ""}"><span class="ic">${t.ic}</span><span>${t.name}${t.id === "mgr" && S.badge ? `<span class="badge">${S.badge}</span>` : ""}</span></button>`).join("")}</div></nav>`;
   $("#me").onclick = () => { S.tab = "profile"; render(); };
   $("#gd").onclick = () => { S.tab = "guide"; render(); };
+  const setView = r => { S.viewAs = r || null; S.mgrUid = null; S.evalUid = null; S.tScope = "mine"; S.tab = isAdmin() ? "mgr" : isInternMe() ? "home" : "tasks"; render(); if (r) toast(`Đang xem như ${ROLE_TXT[r]}. Dữ liệu vẫn là của tài khoản bạn.`); };
+  $("#va")?.addEventListener("change", e => setView(e.target.value));
+  $("#va-exit")?.addEventListener("click", e => { e.preventDefault(); setView(""); });
   $("#reset")?.addEventListener("click", e => { e.preventDefault(); store.reset(); location.reload(); });
   document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { S.tab = b.dataset.tab; S.mgrUid = null; S.evalUid = null; render(); });
   const v = $("#view");
@@ -1012,7 +1025,7 @@ function openChangeEmail() {
   const m = modal(`<h2>Đổi email đăng nhập</h2>
     <p class="small muted" style="margin-top:0">${DEMO ? "Bản demo đổi ngay." : "App gửi thư xác nhận tới email mới. Bấm link trong thư rồi đăng nhập lại bằng email mới."}</p>
     <label class="f">Email mới</label><input class="i" id="ne" type="email" placeholder="ban@gmail.com">
-    <label class="f">Mật khẩu hiện tại</label><div class="pwwrap"><input class="i" id="cp" type="password" autocomplete="current-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1">👁</button></div>
+    <label class="f">Mật khẩu hiện tại</label><div class="pwwrap"><input class="i" id="cp" type="password" autocomplete="current-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1"><svg class="ic-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="ic-eyeoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.2 3.2"/><path d="M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M2 2l20 20"/></svg></button></div>
     <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" id="x">Huỷ</button><button class="btn" id="ok">Đổi email</button></div>`);
   $("#x", m).onclick = () => m.remove();
   $("#ok", m).onclick = async () => {
@@ -1035,7 +1048,7 @@ function viewGuide(v) {
     <li>Đăng nhập bằng <b>đúng email cá nhân bạn đã điền trong sheet Thông tin thành viên</b>. Email khác (email trường, email phụ) sẽ báo "Email chưa có trong danh sách".</li>
     <li><b>Cách 1, nhanh nhất</b>: email đó là Gmail thì bấm <b>Đăng nhập bằng Google</b> và chọn đúng tài khoản Gmail ấy.</li>
     <li><b>Cách 2</b>: nhập email + mật khẩu lần đầu <b>12345678</b> → mở hộp thư bấm link xác minh (xem cả Spam/Quảng cáo) → quay lại app bấm "Tôi đã xác minh" → đổi mật khẩu mới.</li>
-    <li>Quên mật khẩu: nhập email rồi bấm <b>Quên mật khẩu?</b>, app gửi thư đặt lại. Bấm biểu tượng 👁 để xem mật khẩu đang gõ.</li>
+    <li>Quên mật khẩu: nhập email rồi bấm <b>Quên mật khẩu?</b>, app gửi thư đặt lại. Bấm biểu tượng con mắt để xem mật khẩu đang gõ.</li>
     <li>Bấm vào <b>tên / ảnh của bạn</b> ở góc trên để mở trang cá nhân: đổi ảnh, tên, chuyên môn, email, mật khẩu, đăng xuất.</li>
     <li>Thêm app ra màn hình điện thoại để mở nhanh: iPhone dùng Safari → Chia sẻ → Thêm vào MH chính; Android dùng Chrome → ⋮ → Thêm vào màn hình chính.</li></ul>`)}
   ${sec("checkin", "2. Chấm công", `<ul>
