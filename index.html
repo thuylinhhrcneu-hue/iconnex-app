@@ -187,6 +187,9 @@ nav.tabs button span{white-space:nowrap}
 .chkgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;max-height:200px;overflow:auto;font-size:13.5px;border:1px solid #e3e8f2;border-radius:10px;padding:8px}
 .notice{border-top:1px solid #edf0f6;padding:10px 0}.notice.pin{background:#f3f7ff;border-radius:10px;padding:10px;border:0;margin-bottom:6px}.notice .nb{margin:4px 0;font-size:14px;line-height:1.55}
 .nitem{border-top:1px solid #edf0f6;padding:9px 6px;cursor:pointer;font-size:14px}.nitem.unread{background:#f3f7ff;border-radius:8px;font-weight:600}
+.mscintro{background:#f3f7ff;border-left:4px solid #003faf;border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.55;margin:10px 0}
+.starpick{display:flex;gap:6px}.starpick button{border:1px solid #c9d6ee;background:#fff;border-radius:10px;padding:6px 10px;cursor:pointer;font-size:14px}.starpick button.on{border-color:#003faf;background:#eef4ff}.starpick button:disabled{opacity:.35;cursor:not-allowed}
+.kst{font-size:12px;letter-spacing:-1px}.topstars{display:flex;gap:8px;flex-wrap:wrap}.topstars .ts{display:flex;align-items:center;gap:6px;background:#fff8e6;border-radius:999px;padding:4px 10px 4px 6px;font-size:13px}.topstars .ts span{color:#b26a00;font-weight:700}
 .viewas-bar{background:#e8f0ff;color:#003faf;font-size:12.5px;padding:7px 16px;text-align:center;position:sticky;top:0;z-index:60}.viewas-bar a{font-weight:700}
 .va-wrap{display:flex;align-items:center;gap:6px;flex:none;margin-right:6px;padding:5px 8px 5px 10px;border:1px solid #c9d6ee;border-radius:999px;background:#fff;color:#003faf;cursor:pointer}.va-wrap.on{background:#003faf;color:#fff;border-color:#003faf}.va-wrap svg{width:16px;height:16px;flex:none}.va-wrap select{border:0;background:transparent;color:inherit;font:inherit;font-size:12.5px;font-weight:600;padding:0 2px;outline:none;cursor:pointer;max-width:96px}.va-wrap.on select option{color:#262626}.viewas-bar .va-ic{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
 .demo-bar{background:#fff4e0;color:#7a4b00;font-size:12.5px;padding:6px 16px;text-align:center}
@@ -244,7 +247,7 @@ const DEFAULT_SETTINGS = {
   offlineDays: [2, 4], offlineStart: "13:30", offlineEnd: "17:30", defaultLocationId: "",
   lateMinutes: 15, earlyCheckinMinutes: 30, regDeadlineHour: 20, minOffline: 2, minOnline: 3, allowNewPlace: false,
   meeting: { dow: 1, time: "22:00", name: "Họp team tuần" },
-  m1Items: M1_ITEMS, m1PassRate: 80
+  m1Items: M1_ITEMS, m1PassRate: 80, kudosC1Stars: 10
 };
 const SLOTS = [
   { id: "m1", level: "must", name: "M1 · Must" }, { id: "m2", level: "must", name: "M2 · Must" }, { id: "m3", level: "must", name: "M3 · Must" }, { id: "m4", level: "must", name: "M4 · Must" },
@@ -533,7 +536,26 @@ const canManageProject = p => !!p && (isAdmin() || p.createdBy === S.me?.uid || 
 // vai trò trong dự án: theo uid, cộng thêm vai trò gán sẵn cho email đã mời (khi bạn đó đăng nhập là tự khớp)
 const pRoles = p => { const r = { ...(p?.roles || {}) }; Object.entries(p?.rolesByEmail || {}).forEach(([em, role]) => { const u = S.users.find(x => (x.email || "").toLowerCase() === em); if (u && !r[u.id]) r[u.id] = role; }); return r; };
 const pPLs = p => uniq([...(p?.plUids || []), ...Object.entries(pRoles(p)).filter(([, r]) => isPLRole(r)).map(([u]) => u)]);
-const userName = uid => S.users.find(u => u.id === uid)?.name || (uid === S.me?.uid ? S.profile?.name : "") || "Thành viên";
+const fullName = uid => S.users.find(u => u.id === uid)?.name || (uid === S.me?.uid ? S.profile?.name : "") || "Thành viên";
+// Tên gọi ngắn kiểu FPT: tên + chữ cái đầu họ và tên đệm (Trần Thị Thuỳ Linh → Linh TTT). Có biệt danh trong ngoặc thì dùng biệt danh: "Trần Thị Thuỳ Linh (Emily)" → Emily.
+// Trùng nhau thì đánh số: Hưng NQ1, Hưng NQ2 (theo thứ tự vào team).
+const nameKey = full => {
+  // Quản trị có thể đặt tên gọi riêng trong Thành viên › Sửa (trường "nick")
+  full = String(full || "").trim(); const m = full.match(/\(([^)]+)\)/); if (m && !/mẫu/i.test(m[1])) return m[1].trim();
+  const parts = full.replace(/\s*\([^)]*\)/g, "").trim().split(/\s+/).filter(Boolean); if (parts.length < 2) return parts[0] || full;
+  const noMark = w => w.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
+  const given = noMark(parts.pop()); return given.charAt(0).toUpperCase() + given.slice(1) + parts.map(w => noMark(w)[0].toUpperCase()).join("");
+};
+let _nmCache = { src: null, map: {} };
+const userName = uid => {
+  if (_nmCache.src !== S.users) {
+    const map = {}, groups = {};
+    [...S.users].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id))).forEach(u => { const k = u.nick || nameKey(u.name); (groups[k] ||= []).push(u.id); });
+    Object.entries(groups).forEach(([k, ids]) => ids.forEach((id, i) => { const uu = S.users.find(u => u.id === id); map[id] = ids.length > 1 && !uu?.nick && !/\(/.test(uu?.name || "") ? `${k}${i + 1}` : k; }));
+    _nmCache = { src: S.users, map };
+  }
+  return _nmCache.map[uid] || (uid === S.me?.uid && S.profile?.name ? nameKey(S.profile.name) : "") || "Thành viên";
+};
 const locName = id => S.locations.find(l => l.id === id)?.name || "Chưa đặt địa điểm";
 const projColor = id => { const i = S.projects.findIndex(p => p.id === id); return S.projects[i]?.color || PCOLORS[Math.max(0, i) % PCOLORS.length]; };
 const pdot = id => `<i class="pdot" style="background:${esc(projColor(id))}"></i>`;
@@ -795,7 +817,7 @@ function render() {
   <header class="top"><div class="in">
     <div class="logo">${LOGO_MARK}</div><div class="brand"><span class="wm">${LOGO_WM}</span><small>${esc(roleTxt)}</small></div>
     <div class="sp"></div>${realAdmin() ? `<label class="va-wrap ${S.viewAs ? "on" : ""}" title="Xem giao diện như vai trò khác"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg><select id="va" aria-label="Xem như vai trò"><option value="">Quản trị</option>${[["pl", "Core team"], ["intern", "Intern"], ["ctv", "CTV"]].map(([r, t]) => `<option value="${r}" ${S.viewAs === r ? "selected" : ""}>${t}</option>`).join("")}</select></label>` : ""}<button class="btn ghost sm bellbtn ${S.tab === "news" ? "on" : ""}" id="nt" title="Thông báo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="nbadge" id="nb" ${S.nBadge ? "" : "hidden"}>${S.nBadge || ""}</span></button><button class="btn ghost sm ${S.tab === "guide" ? "on" : ""}" id="gd" title="Hướng dẫn">📖<span class="hide-m"> Hướng dẫn</span></button>
-    <div class="hdr-me" id="me" title="Trang cá nhân">${avHtml(S.me.uid)}<span class="n">${esc(S.profile.name)}</span></div>
+    <div class="hdr-me" id="me" title="Trang cá nhân">${avHtml(S.me.uid)}<span class="n">${esc(userName(S.me.uid))}</span></div>
   </div></header>
   <main class="wrap" id="view"><p class="muted">Đang tải…</p></main>
   <nav class="tabs"><div class="in">${tabs.map(t => `<button data-tab="${t.id}" class="${t.id === S.tab ? "on" : ""}"><span class="ic">${t.ic}</span><span>${t.name}${t.id === "mgr" && S.badge ? `<span class="badge">${S.badge}</span>` : ""}</span></button>`).join("")}</div></nav>`;
@@ -822,6 +844,8 @@ function renderPending() {
 }
 
 /* ---------------- GPS ---------------- */
+let onGpsProgress = null;
+const MAX_ACC = 100; // sai số GPS tối đa được nhận (m)
 function getPosition() {
   return new Promise((res, rej) => {
     if (DEMO && S.demoFakeGps && S.demoSpot !== "real") {
@@ -830,9 +854,16 @@ function getPosition() {
       if (loc?.lat != null) return res({ lat: loc.lat + 0.00008, lng: loc.lng, acc: 15 });
     }
     if (!navigator.geolocation) return rej(new Error("Thiết bị không hỗ trợ định vị."));
-    navigator.geolocation.getCurrentPosition(p => res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }),
-      e => rej(new Error(e.code === 1 ? "Bạn chưa cho phép truy cập vị trí. Bật quyền Vị trí cho trình duyệt rồi thử lại." : "Không lấy được vị trí. Thử lại ở nơi thoáng hơn.")),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    // Đọc GPS liên tục tối đa ~12 giây, lấy lần đo chính xác nhất (điện thoại thường cần vài giây để chính xác hơn)
+    let best = null, done = false;
+    const finish = () => { if (done) return; done = true; navigator.geolocation.clearWatch(wid); clearTimeout(tm); best ? res(best) : rej(new Error("Không lấy được vị trí. Thử lại ở nơi thoáng hơn.")); };
+    const wid = navigator.geolocation.watchPosition(p => {
+      const r = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+      if (!best || r.acc < best.acc) best = r;
+      onGpsProgress?.(best);
+      if (best.acc <= 25) finish();
+    }, e => { if (e.code === 1) { done = true; navigator.geolocation.clearWatch(wid); clearTimeout(tm); rej(new Error("Bạn chưa cho phép truy cập vị trí. Bật quyền Vị trí cho trình duyệt rồi thử lại.")); } }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    const tm = setTimeout(finish, 12000);
   });
 }
 
@@ -885,7 +916,7 @@ async function viewHome(v) {
       a.innerHTML = `<div class="cimode" role="radiogroup" aria-label="Hình thức làm việc">
           <button role="radio" aria-checked="${off}" data-mode="offline" class="${off ? "on" : ""}"><span class="ic">📍</span><span><b>Offline</b><small>Tại nơi làm, dùng GPS</small></span></button>
           <button role="radio" aria-checked="${!off}" data-mode="online" class="${off ? "" : "on"}"><span class="ic">💻</span><span><b>Online</b><small>Làm từ xa</small></span></button></div>
-        <div class="cihint ${!off && needPermit ? "warn" : ""}">${off ? `Bạn đang chọn <b>làm offline</b>. Bật định vị và đứng tại ${ses.length ? `<b>${esc(locName(ses[0].locationId))}</b>` : "địa điểm làm việc đã đăng ký"}${S.settings.allowNewPlace ? "" : ". Ở chỗ khác sẽ không check-in offline được"}.`
+        <div class="cihint ${!off && needPermit ? "warn" : ""}">${off ? `Bạn đang chọn <b>làm offline</b>. Bật định vị, đứng tại một địa điểm làm việc đã lưu: ${S.locations.filter(l => l.lat != null).map(l => `<b>${esc(l.name)}</b>`).join(", ") || "chưa có địa điểm nào"}.${ses.length ? ` Buổi bắt buộc hôm nay ở ${esc(locName(ses[0].locationId))}.` : ""} App tự nhận nơi gần nhất.`
           : needPermit ? `⚠ Hôm nay có <b>buổi offline bắt buộc</b>. Làm online cần được duyệt: bấm Check-in sẽ mở form xin phép trước.` : `Bạn đang chọn <b>làm online</b>. Sau khi bấm sẽ ghi nhanh việc định làm.`}</div>
         <button class="btn big ${off ? "green" : ""}" id="ci" style="width:100%">${off ? "📍 Check-in làm Offline" : "💻 Check-in làm Online"}</button>`;
       a.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { S.ciMode = b.dataset.mode; drawCi(); });
@@ -923,10 +954,21 @@ async function doCheckin(todayRecs) {
   const btn = $("#ci"); btn.disabled = true; const old = btn.innerHTML; btn.innerHTML = "Đang lấy vị trí…";
   try {
     const dev = await claimDevice();
-    const p = await getPosition(), nm = minOf(new Date());
-    // Chống gian lận: vị trí quá mờ (sai số lớn) thì không nhận; phải nằm đúng trong bán kính đã đặt, không cộng thêm
-    if ((p.acc || 0) > 50) { btn.disabled = false; btn.innerHTML = old; return toast(`GPS đang chưa chính xác (sai số ~${Math.round(p.acc)} m). Bật Vị trí chính xác, bật Wi-Fi, đứng gần cửa rồi thử lại.`); }
+    onGpsProgress = b => { if (btn.isConnected) btn.innerHTML = `Đang lấy vị trí… sai số ~${Math.round(b.acc)} m`; };
+    const p = await getPosition(), nm = minOf(new Date()); onGpsProgress = null;
     const near = S.locations.filter(l => l.lat != null).map(l => ({ l, d: distM(p, l), allow: l.radius || 50 })).sort((a, b) => (a.d - a.allow) - (b.d - b.allow));
+    const fmtD = d => d >= 1000 ? (d / 1000).toFixed(1) + " km" : Math.round(d) + " m";
+    // Chống gian lận: vị trí quá mờ thì không nhận; phải nằm đúng trong bán kính đã đặt
+    if ((p.acc || 0) > MAX_ACC) {
+      btn.disabled = false; btn.innerHTML = old;
+      const isPc = !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+      const m = modal(`<h2>Vị trí chưa đủ chính xác</h2>
+        <p class="small" style="margin-top:0">Máy báo sai số khoảng <b>${Math.round(p.acc)} m</b> (cần dưới ${MAX_ACC} m)${near[0] ? `. Vị trí đo được cách <b>${esc(near[0].l.name)}</b> khoảng ${fmtD(near[0].d)}` : ""}.</p>
+        <ul class="small muted" style="margin:6px 0 0 18px;padding:0">${isPc ? `<li><b>Bạn đang dùng máy tính:</b> máy tính định vị qua Wi-Fi nên thường sai vài trăm mét. Check-in offline bằng <b>điện thoại</b> nhé.</li>` : ""}<li>Bật <b>Vị trí chính xác</b>: iPhone vào Cài đặt › Quyền riêng tư › Dịch vụ định vị › Safari (hoặc Chrome) › bật Vị trí chính xác. Android: Cài đặt › Vị trí › bật Độ chính xác vị trí của Google.</li><li>Bật Wi-Fi (kể cả không kết nối), đứng gần cửa sổ rồi bấm Thử lại.</li></ul>
+        <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" id="x">Đóng</button><button class="btn" id="again">Thử lại</button></div>`);
+      $("#x", m).onclick = () => m.remove(); $("#again", m).onclick = () => { m.remove(); doCheckin(todayRecs); };
+      return;
+    }
     const hit = near.find(x => x.d <= x.allow);
     if (hit) {
       const ses = daySessions(today()).find(x => x.locationId === hit.l.id && nm >= toMin(x.start) - S.settings.earlyCheckinMinutes && nm <= toMin(x.end));
@@ -937,11 +979,12 @@ async function doCheckin(todayRecs) {
     }
     btn.disabled = false; btn.innerHTML = old;
     const nearest = near[0];
+    btn.disabled = false; btn.innerHTML = old;
     // Mặc định chỉ check-in offline tại địa điểm quản trị đã lưu. Đổi địa điểm thì quản trị thêm địa điểm mới trước.
     if (!S.settings.allowNewPlace) {
       const far = nearest ? (nearest.d >= 1000 ? (nearest.d / 1000).toFixed(1) + " km" : Math.round(nearest.d) + " m") : "";
       const m = modal(`<h2>Chưa ở địa điểm làm việc</h2>
-        <p class="small" style="margin-top:0">Check-in offline chỉ được khi bạn đang ở địa điểm iConnex đã đăng ký${nearest ? `. Bạn đang cách <b>${esc(nearest.l.name)}</b> khoảng <b>${far}</b>` : ""}.</p>
+        <p class="small" style="margin-top:0">Check-in offline chỉ được khi bạn đang ở trong bán kính một địa điểm iConnex đã lưu${nearest ? `. Địa điểm gần nhất là <b>${esc(nearest.l.name)}</b> (bán kính ${nearest.allow} m), bạn đang cách khoảng <b>${far}</b>, sai số GPS ~${Math.round(p.acc || 0)} m` : ""}.</p>
         <p class="small muted">Nếu bạn đang ngồi ở đó mà vẫn báo xa: bật Vị trí chính xác (Precise location), ra gần cửa hoặc cửa sổ rồi thử lại. Nếu hôm nay team làm ở chỗ khác, báo Emily để thêm địa điểm.</p>
         <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" id="x">Đóng</button><button class="btn" id="again">Thử lại</button></div>`);
       $("#x", m).onclick = () => m.remove();
@@ -960,7 +1003,7 @@ async function doCheckin(todayRecs) {
       await store.add("attendance", { uid: S.me.uid, date: today(), type: "offline", inAt: Date.now(), outAt: null, sessionId: "", locationId: "", placeName, gps: { lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6), acc: Math.round(p.acc || 0) }, report: { did: why }, late: false, status: "pending", deviceId: dev });
       m.remove(); toast("Đã check-in, chờ quản lý duyệt địa điểm."); render();
     };
-  } catch (e) { toast(e.message); btn.disabled = false; btn.innerHTML = old; }
+  } catch (e) { onGpsProgress = null; toast(e.message); if (btn.isConnected) { btn.disabled = false; btn.innerHTML = old; } }
 }
 async function doCheckout(r) {
   let outDist = null;
@@ -1102,7 +1145,7 @@ function viewGuide(v) {
     <li><b>Gắn task với MSC</b>: trong task, chọn ô 🎯 "Mục tiêu MSC của bạn". Màn MSC sẽ hiện mục tiêu đó có bao nhiêu task, xong bao nhiêu.</li>
     <li><b>Dự án & phân vai</b>: ai cũng bấm "+ Dự án" để tạo dự án, hoặc "Tham gia dự án" rồi tự chọn vai (Content, Design, Event…). Mỗi dự án chọn vai riêng. Vai PL do Emily, anh Bách hoặc PL của dự án gán.</li></ul>`)}
   ${sec("msc", "6. MSC: cách điền và cách đánh giá (Intern, Core team)", `
-    <p><b>MSC</b> là bộ mục tiêu của bạn trong mỗi đợt (theo tháng hoặc 6 tuần): <b>4M · 2S · 1C</b>.</p>
+    <p><b>MSC</b> là công cụ đặt mục tiêu và đánh giá hiệu quả làm việc. Đó là bộ mục tiêu của bạn trong mỗi đợt (theo tháng hoặc 6 tuần): <b>4M · 2S · 1C</b>.</p>
     <table class="t crit"><tr><th>Loại</th><th>Ý nghĩa</th><th>Ai điền</th></tr>
       <tr><td><span class="lv must">M1</span></td><td>Thái độ & tuân thủ quy tắc (30%)</td><td>Cố định, tick checklist</td></tr>
       <tr><td><span class="lv must">M2–M4</span></td><td>Việc chính bắt buộc phải đạt trong dự án</td><td>Bạn tự điền</td></tr>
@@ -1133,7 +1176,9 @@ function viewGuide(v) {
     <table class="t crit"><tr><th>Loại</th><th>Điều kiện</th><th>Hệ quả</th></tr>${GRADES.map(g => `<tr><td><span class="chip ${g.cls}">${g.g}</span></td><td>${g.rule}</td><td>${g.out}</td></tr>`).join("")}</table>`)}
   ${sec("team", "7. Team hôm nay, ghi nhận & thông báo", `<ul>
     <li><b>Team hôm nay</b> (đầu tab Chấm công): ai đang ở Travi, ai đang làm online. Check-in là bạn hiện ở đây.</li>
-    <li><b>⭐ Ghi nhận ai đó</b>: gửi lời cảm ơn, khen một việc cụ thể cho một hoặc nhiều bạn. Cả team thấy, người được ghi nhận nhận thông báo. Leader có nhãn "Leader".</li>
+    <li><b>⭐ Ghi nhận ai đó</b>: gửi lời cảm ơn, khen một việc cụ thể cho một hoặc nhiều bạn. Thành viên tặng 1 sao, leader tặng tối đa 3 sao. Mỗi ngày tối đa 3 lời ghi nhận, mỗi người nhận 1 lần/ngày từ bạn.</li>
+    <li><b>🏆 Ngôi sao tháng</b>: 3 bạn nhận nhiều sao nhất tháng hiện ở Team hôm nay.</li>
+    <li><b>Sao tính vào MSC</b>: từ ${S.settings.kudosC1Stars || 10} sao trở lên trong đợt và có ít nhất 1 ghi nhận của leader thì được tính <b>C1 · Could đạt</b>.</li>
     <li><b>Thành tích của bạn</b>: số tuần gửi lịch đúng hạn liên tiếp, số task xong đúng hạn, số lời ghi nhận đã nhận.</li>
     <li><b>🔔 Chuông</b> ở góc trên: tin chung từ quản trị và cập nhật của riêng bạn (được giao task, có bình luận, xin phép được duyệt, mục tiêu được duyệt, được ghi nhận). Chấm đỏ là số tin chưa đọc.</li></ul>`)}
   ${isStaff() ? sec("mgr", "8. Dành cho quản lý", `<ul>
@@ -1153,7 +1198,7 @@ function viewGuide(v) {
 /* ================= CỘNG ĐỒNG: có mặt hôm nay, ghi nhận, thông báo ================= */
 const TSTATUS_TXT = { todo: "Chưa làm", doing: "Đang làm", review: "Chờ duyệt", done: "Xong" };
 const meName = () => shortName(S.me.uid);
-const shortName = uid => { const n = userName(uid); const m = n.match(/\(([^)]+)\)/); if (m && !/mẫu/i.test(m[1])) return m[1]; return n.replace(/\s*\([^)]*\)/g, "").trim().split(" ").slice(-2).join(" "); };
+const shortName = uid => userName(uid);
 const ago = t => { const d = (Date.now() - t) / 6e4; return d < 1 ? "vừa xong" : d < 60 ? `${Math.floor(d)} phút trước` : d < 1440 ? `${Math.floor(d / 60)} giờ trước` : d < 10080 ? `${Math.floor(d / 1440)} ngày trước` : fmtDate(ymd(new Date(t))); };
 async function notify(to, kind, text, tab = "news", ref = "") {
   if (S.viewAs) return;
@@ -1169,6 +1214,8 @@ async function setPresence(type, locId) {
     await store.set("presence", id, type ? { uid: S.me.uid, date: today(), type, locationId: locId || "", inAt: cur?.inAt || Date.now(), outAt: null, at: Date.now() } : { ...(cur || { uid: S.me.uid, date: today() }), outAt: Date.now(), at: Date.now() });
   } catch (e) { console.warn("presence", e); }
 }
+const kStars = k => Math.max(1, Math.min(3, +k.stars || 1));
+const inRange = (t, a, b) => { const d = ymd(new Date(t)); return d >= a && d <= b; };
 const isLeaderU = uid => { const u = S.users.find(x => x.id === uid); return ["admin", "pl"].includes(u?.role) || S.projects.some(p => pPLs(p).includes(uid)); };
 async function myStreaks() {
   const out = { sched: 0, onTime: 0, done: 0, kudos: 0 };
@@ -1180,7 +1227,8 @@ async function myStreaks() {
     }
     const ks = (await store.list("tasks")).filter(k => (k.assignees || []).includes(S.me.uid) && k.status === "done");
     out.done = ks.length; out.onTime = ks.filter(k => !k.due || (k.doneAt || 0) <= +new Date(k.due + "T23:59:59")).length;
-    out.kudos = (await store.list("kudos")).filter(k => (k.to || []).includes(S.me.uid)).length;
+    const mine = (await store.list("kudos")).filter(k => (k.to || []).includes(S.me.uid));
+    out.kudos = mine.length; out.stars = mine.reduce((a, k) => a + kStars(k), 0);
   } catch (e) { console.warn(e); }
   return out;
 }
@@ -1196,9 +1244,10 @@ async function drawTeamCard(el) {
     <div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Team hôm nay</h3><button class="btn xs" id="kgive">⭐ Ghi nhận ai đó</button></div>
     <div class="small muted" style="margin:8px 0 6px">📍 Ở ${esc(locName(S.settings.defaultLocationId))} · ${off.length} người${on.length ? ` &nbsp;·&nbsp; 💻 Online · ${on.length} người` : ""}</div>
     ${here.length ? `<div class="pfaces">${[...off, ...on].map(face).join("")}</div>` : `<div class="small muted">Chưa ai check-in hôm nay. Bạn mở hàng nhé!</div>`}
-    ${st ? `<div class="streaks">${isInternMe() ? `<div><b>🔥 ${st.sched}</b><small>tuần gửi lịch đúng hạn liên tiếp</small></div>` : ""}<div><b>✅ ${st.onTime}/${st.done}</b><small>task xong đúng hạn</small></div><div><b>⭐ ${st.kudos}</b><small>lời ghi nhận nhận được</small></div></div>` : ""}
+    ${st ? `<div class="streaks">${isInternMe() ? `<div><b>🔥 ${st.sched}</b><small>tuần gửi lịch đúng hạn liên tiếp</small></div>` : ""}<div><b>✅ ${st.onTime}/${st.done}</b><small>task xong đúng hạn</small></div><div><b>⭐ ${st.stars || 0}</b><small>sao từ ${st.kudos} lời ghi nhận</small></div></div>` : ""}
+    ${(() => { const m0 = today().slice(0, 7) + "-01", tot = {}; kd.filter(k => inRange(k.at, m0, today())).forEach(k => (k.to || []).forEach(u => tot[u] = (tot[u] || 0) + kStars(k))); const top = Object.entries(tot).sort((a, b) => b[1] - a[1]).slice(0, 3); return top.length ? `<h4 style="margin:14px 0 6px">🏆 Ngôi sao tháng ${+today().slice(5, 7)}</h4><div class="topstars">${top.map(([u, n], i) => `<div class="ts">${["🥇", "🥈", "🥉"][i]} ${avHtml(u)}<b>${esc(shortName(u))}</b><span>⭐ ${n}</span></div>`).join("")}</div>` : ""; })()}
     <h4 style="margin:14px 0 6px">⭐ Ghi nhận gần đây</h4>
-    ${kd.length ? kd.slice(0, 5).map(k => `<div class="kudo"><div class="kh">${avHtml(k.from)}<div><b>${esc(shortName(k.from))}</b>${isLeaderU(k.from) ? ` <span class="chip ok xs">Leader</span>` : ""} → <b>${(k.to || []).map(u => esc(shortName(u))).join(", ")}</b><div class="small muted">${ago(k.at)}</div></div>${k.from === S.me.uid || isAdmin() ? `<button class="btn ghost xs" data-kdel="${k.id}" title="Xoá">✕</button>` : ""}</div><div class="kt">${esc(k.text)}</div></div>`).join("") : `<div class="small muted">Chưa có lời ghi nhận nào. Thấy ai làm tốt, hỗ trợ bạn hay chạy deadline giỏi thì gửi một lời ghi nhận nhé.</div>`}
+    ${kd.length ? kd.slice(0, 5).map(k => `<div class="kudo"><div class="kh">${avHtml(k.from)}<div><b>${esc(shortName(k.from))}</b>${isLeaderU(k.from) ? ` <span class="chip ok xs">Leader</span>` : ""} → <b>${(k.to || []).map(u => esc(shortName(u))).join(", ")}</b> <span class="kst">${"⭐".repeat(kStars(k))}</span><div class="small muted">${ago(k.at)}</div></div>${k.from === S.me.uid || isAdmin() ? `<button class="btn ghost xs" data-kdel="${k.id}" title="Xoá">✕</button>` : ""}</div><div class="kt">${esc(k.text)}</div></div>`).join("") : `<div class="small muted">Chưa có lời ghi nhận nào. Thấy ai làm tốt, hỗ trợ bạn hay chạy deadline giỏi thì gửi một lời ghi nhận nhé.</div>`}
   </div>`;
   $("#kgive", el).onclick = openKudos;
   el.querySelectorAll("[data-kdel]").forEach(b => b.onclick = async () => { if (!confirmBox("Xoá lời ghi nhận này?")) return; await store.del("kudos", b.dataset.kdel); drawTeamCard(el); });
@@ -1208,15 +1257,22 @@ function openKudos() {
   const m = modal(`<h2>⭐ Gửi lời ghi nhận</h2>
     <p class="small muted" style="margin-top:0">Ghi nhận một việc cụ thể: ai đã làm gì tốt, giúp bạn điều gì. Cả team sẽ thấy và người được ghi nhận nhận được thông báo.</p>
     <label class="f">Gửi tới</label><div class="chkgrid" id="kto">${people.map(u => `<label><input type="checkbox" value="${u.id}"> ${esc(u.name)}</label>`).join("") || `<span class="small muted">Chưa có thành viên nào đăng nhập.</span>`}</div>
+    <label class="f">Tặng sao ${isLeaderU(S.me.uid) ? "(leader tặng được tối đa 3 sao)" : "(thành viên tặng 1 sao, leader tặng tối đa 3 sao)"}</label><div class="starpick" id="kst">${[1, 2, 3].map(n => `<button type="button" data-n="${n}" class="${n === 1 ? "on" : ""}" ${n > 1 && !isLeaderU(S.me.uid) ? "disabled" : ""}>${"⭐".repeat(n)}</button>`).join("")}</div>
     <label class="f">Lời ghi nhận</label><textarea class="i" id="ktx" maxlength="300" placeholder="VD: Cảm ơn Hiếu đã làm xong bộ visual iNext trước hạn 2 ngày, team kịp gửi khách duyệt."></textarea>
     <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" id="x">Huỷ</button><button class="btn" id="ok">Gửi ghi nhận</button></div>`);
+  let stars = 1;
+  m.querySelectorAll("#kst button").forEach(b => b.onclick = () => { stars = +b.dataset.n; m.querySelectorAll("#kst button").forEach(x => x.classList.toggle("on", x === b)); });
   $("#x", m).onclick = () => m.remove();
   $("#ok", m).onclick = async () => {
     const to = [...m.querySelectorAll("#kto input:checked")].map(i => i.value), text = $("#ktx", m).value.trim();
     if (!to.length) return toast("Chọn người bạn muốn ghi nhận.");
     if (text.length < 10) return toast("Viết cụ thể hơn một chút: bạn ấy đã làm gì tốt?");
-    await store.add("kudos", { from: S.me.uid, to, text, at: Date.now() });
-    notify(to, "kudos", `⭐ ${meName()} ghi nhận bạn: ${text.slice(0, 90)}`, "home");
+    const mineToday = (await store.list("kudos")).filter(k => k.from === S.me.uid && inRange(k.at, today(), today()));
+    if (!isLeaderU(S.me.uid) && mineToday.length >= 3) return toast("Mỗi ngày bạn gửi tối đa 3 lời ghi nhận, để mỗi ngôi sao đều có giá trị.");
+    if (mineToday.some(k => to.some(u => (k.to || []).includes(u)))) return toast("Hôm nay bạn đã ghi nhận bạn này rồi. Mai gửi tiếp nhé!");
+    const st = isLeaderU(S.me.uid) ? stars : 1;
+    await store.add("kudos", { from: S.me.uid, to, text, stars: st, leader: isLeaderU(S.me.uid), at: Date.now() });
+    notify(to, "kudos", `${"⭐".repeat(st)} ${meName()} ghi nhận bạn: ${text.slice(0, 90)}`, "home");
     m.remove(); toast("Đã gửi lời ghi nhận. Cảm ơn bạn!"); render();
   };
 }
@@ -1600,9 +1656,10 @@ function m1Html(rv, st, mode, fin) {
 }
 const goalId = (c, uid, slot) => `${c.id}_${uid}_${slot}`;
 
+const MSC_INTRO = `<div class="mscintro"><b>MSC là gì?</b> MSC (Must · Should · Could) là công cụ iConnex dùng để <b>đặt mục tiêu và đánh giá hiệu quả làm việc</b> của bạn theo từng đợt. Mỗi đợt bạn có 7 mục tiêu: <b>4 Must</b> bắt buộc đạt, <b>2 Should</b> nên đạt, <b>1 Could</b> làm thêm, vượt kỳ vọng. Kết quả MSC quyết định xếp loại (A+ → D), là căn cứ để review, giữ lại và xét lên Key member.</div>`;
 async function viewMyKpi(v) {
   const c = curCycle();
-  if (!c) { v.innerHTML = `<div class="card"><h2>MSC</h2><p class="muted">Chưa có đợt đánh giá. Quản trị sẽ tạo đợt trong tab Đánh giá.</p></div>${criteriaCard(true)}`; return; }
+  if (!c) { v.innerHTML = `<div class="card"><h2>MSC</h2>${MSC_INTRO}<p class="muted">Chưa có đợt đánh giá. Quản trị sẽ tạo đợt trong tab Đánh giá.</p></div>${criteriaCard(true)}`; return; }
   const { gs, rv, st, gr, core } = await loadEvalData(c, S.me.uid);
   const fin = rv?.finalized === true;
   const span = parseYmd(c.end) - parseYmd(c.start), elapsed = Math.max(0, Math.min(100, Math.round((Date.now() - parseYmd(c.start)) / (span || 1) * 100)));
@@ -1610,7 +1667,7 @@ async function viewMyKpi(v) {
   const showGrade = fin || elapsed >= 50 || gs.some(g => g.result);
   v.innerHTML = `
   <div class="card">
-    <div class="row" style="justify-content:space-between"><div><h2>MSC của tôi</h2><div class="small muted">${cycleLabel(c)}</div></div>${cyclePicker()}</div>${mscLegend()}
+    <div class="row" style="justify-content:space-between"><div><h2>MSC của tôi</h2><div class="small muted">${cycleLabel(c)}</div></div>${cyclePicker()}</div>${MSC_INTRO}${mscLegend()}
     <div class="row" style="margin-top:12px;gap:18px">
       ${showGrade ? `<div style="text-align:center;min-width:90px"><div class="grade" style="color:${gr.info.cls === "ok" ? "var(--ok)" : gr.info.cls === "warn" ? "var(--warn)" : "var(--bad)"}">${fin ? esc(rv.grade || gr.g) : gr.g}</div><div class="small muted">${fin ? "Đã chốt" : "Tạm tính"}</div></div>`
         : `<div style="min-width:120px"><div class="small muted">Tiến độ đợt</div><div style="font-size:26px;font-weight:800;color:var(--blue)">${elapsed}%</div><div class="prog" style="margin-top:4px"><i style="width:${elapsed}%"></i></div></div>`}
@@ -1754,6 +1811,10 @@ async function viewEvalMember(v, c, uid) {
     </div></div>
   ${core ? "" : `<div class="card"><h3>M1 · Thái độ & tuân thủ quy tắc</h3>${m1Html(rv, st, "mgr", fin)}
     ${fin ? "" : `<div class="row" style="justify-content:flex-end"><button class="btn ghost xs" id="auto">Tick theo gợi ý tự động</button></div>`}</div>`}
+  ${await (async () => { const ks = (await store.list("kudos")).filter(k => (k.to || []).includes(uid) && inRange(k.at, c.start, c.end)); const tot = ks.reduce((a, k) => a + kStars(k), 0), lead = ks.filter(k => isLeaderU(k.from)), need = S.settings.kudosC1Stars || 10; const ok = tot >= need && lead.length > 0;
+    return `<div class="card"><h3>⭐ Ghi nhận trong đợt</h3><div class="row" style="gap:8px"><span class="chip ${ok ? "ok" : ""}">⭐ ${tot} sao</span><span class="chip">${ks.length} lời ghi nhận</span><span class="chip">${lead.length} từ leader</span></div>
+      <p class="small ${ok ? "" : "muted"}" style="margin:8px 0 0">${ok ? `✅ Đủ điều kiện cộng: từ ${need} sao trở lên và có ghi nhận của leader. Gợi ý tính <b>C1 · Could đạt</b> nếu C1 chưa đạt.` : `Quy tắc: từ ${need} sao trở lên trong đợt và có ít nhất 1 ghi nhận của leader thì được tính C1 · Could đạt.`}</p>
+      ${ks.slice(0, 4).map(k => `<div class="small" style="margin-top:6px">${"⭐".repeat(kStars(k))} <b>${esc(shortName(k.from))}</b>: ${esc(k.text)}</div>`).join("")}</div>`; })()}
   <div class="card"><h3>${core ? "Mục tiêu 4M · 2S · 1C (Core team)" : "M2–M4 · S1–S2 · C1"}</h3>
     <p class="small muted" style="margin-top:0">Đầu đợt: duyệt hoặc yêu cầu sửa mục tiêu. Cuối đợt: chấm Đạt / Không đạt dựa trên kết quả và minh chứng intern ghi.</p>
     ${SLOTS.filter(s => core || s.id !== "m1").map(s => goalSlotHtml(s, gs.find(g => g.slot === s.id), "mgr", fin)).join("")}</div>
@@ -2075,6 +2136,7 @@ function editInvite(inv) {
 function editMember(u) {
   const m = modal(`<h2>${esc(u.name)}</h2><div class="small muted">${esc(u.email)}</div>
     <label class="f">Họ tên</label><input class="i" id="mn" value="${esc(u.name)}">
+    <label class="f">Tên gọi trong app</label><input class="i" id="mnk" value="${esc(u.nick || "")}" placeholder="Để trống = tự đặt: ${esc(nameKey(u.name))}"><div class="small muted">Tự đặt kiểu FPT: tên + chữ cái đầu họ, tên đệm (Trần Thị Thuỳ Linh → LinhTTT). Trùng thì thêm số 1, 2.</div>
     <div class="grid2"><div><label class="f">Vai trò</label>${roleSel(u.role === "pending" ? "intern" : u.role)}</div><div><label class="f">Chuyên môn</label><input class="i" id="ms" value="${esc(u.skill || "")}"></div></div>
     <label class="f">Số điện thoại</label><input class="i" id="mph" type="tel" value="${esc(u.phone || "")}">
     <label class="f">Dự án tham gia</label><div id="mp">${projPick(u.projectIds)}</div>
@@ -2083,7 +2145,7 @@ function editMember(u) {
   $("#x", m).onclick = () => m.remove();
   $("#rpw", m).onclick = async () => { try { toast(await store.resetPw(u.email)); } catch (e) { toast("Không gửi được: " + e.message); } };
   $("#lock", m)?.addEventListener("click", async () => { await store.set("users", u.id, { active: u.active === false }, true); m.remove(); await loadShared(); render(); });
-  $("#ok", m).onclick = async () => { await store.set("users", u.id, { name: $("#mn", m).value.trim() || u.name, skill: $("#ms", m).value.trim(), phone: $("#mph", m).value.trim(), role: u.id === S.me.uid ? u.role : $("#mr", m).value, projectIds: [...m.querySelectorAll("#mp input:checked")].map(i => i.value), active: u.active !== false }, true); m.remove(); await loadShared(); toast("Đã lưu."); render(); };
+  $("#ok", m).onclick = async () => { await store.set("users", u.id, { nick: $("#mnk", m).value.trim(), name: $("#mn", m).value.trim() || u.name, skill: $("#ms", m).value.trim(), phone: $("#mph", m).value.trim(), role: u.id === S.me.uid ? u.role : $("#mr", m).value, projectIds: [...m.querySelectorAll("#mp input:checked")].map(i => i.value), active: u.active !== false }, true); m.remove(); await loadShared(); toast("Đã lưu."); render(); };
 }
 
 async function viewProjects(v) {
@@ -2225,6 +2287,7 @@ async function viewSettings(v) {
       <div><label class="f">Giờ kết thúc</label><input class="i" type="time" id="oen" value="${st.offlineEnd}"></div>
       <div><label class="f">Cho phép muộn (phút)</label><input class="i" type="number" id="late" value="${st.lateMinutes}"></div>
       <div><label class="f">Hạn đăng ký lịch: Chủ nhật lúc (giờ)</label><input class="i" type="number" id="dl" value="${st.regDeadlineHour}"></div>
+      <div><label class="f">Số sao trong đợt để tính C1 đạt</label><input class="i" id="kc1" type="number" min="1" value="${S.settings.kudosC1Stars || 10}"></div>
       <div><label class="f">Check-in ở địa điểm chưa lưu</label><select class="i" id="anp"><option value="0" ${st.allowNewPlace ? "" : "selected"}>Không cho (chỉ địa điểm đã lưu)</option><option value="1" ${st.allowNewPlace ? "selected" : ""}>Cho, chờ quản trị duyệt</option></select></div>
       <div><label class="f">Intern tối thiểu buổi offline / tuần (T2–T6)</label><input class="i" type="number" id="mino" value="${st.minOffline ?? 2}"></div>
       <div><label class="f">Intern tối thiểu buổi online / tuần (T2–T6)</label><input class="i" type="number" id="minn" value="${st.minOnline ?? 3}"></div>
@@ -2243,7 +2306,7 @@ async function viewSettings(v) {
   draw();
   $("#addi", v).onclick = () => { items.push({ id: "c" + Date.now().toString(36), text: "" }); draw(); };
   $("#save", v).onclick = async () => {
-    const data = { ...st, allowNewPlace: $("#anp", v).value === "1", minOffline: Math.max(0, +$("#mino", v).value || 0), minOnline: Math.max(0, +$("#minn", v).value || 0), offlineDays: [...v.querySelectorAll("[data-od]:checked")].map(x => +x.dataset.od), defaultLocationId: $("#dloc", v).value, offlineStart: $("#ost", v).value, offlineEnd: $("#oen", v).value, lateMinutes: +$("#late", v).value || 0, regDeadlineHour: Math.min(23, Math.max(0, +$("#dl", v).value || 20)), meeting: { ...(st.meeting || {}), dow: +$("#mdw", v).value, time: $("#mtm", v).value || "22:00", name: st.meeting?.name || "Họp team tuần" }, m1PassRate: Math.min(100, Math.max(1, +$("#pr", v).value || 80)), m1Items: items.filter(i => i.text.trim()) };
+    const data = { ...st, allowNewPlace: $("#anp", v).value === "1", kudosC1Stars: Math.max(1, +$("#kc1", v)?.value || 10), minOffline: Math.max(0, +$("#mino", v).value || 0), minOnline: Math.max(0, +$("#minn", v).value || 0), offlineDays: [...v.querySelectorAll("[data-od]:checked")].map(x => +x.dataset.od), defaultLocationId: $("#dloc", v).value, offlineStart: $("#ost", v).value, offlineEnd: $("#oen", v).value, lateMinutes: +$("#late", v).value || 0, regDeadlineHour: Math.min(23, Math.max(0, +$("#dl", v).value || 20)), meeting: { ...(st.meeting || {}), dow: +$("#mdw", v).value, time: $("#mtm", v).value || "22:00", name: st.meeting?.name || "Họp team tuần" }, m1PassRate: Math.min(100, Math.max(1, +$("#pr", v).value || 80)), m1Items: items.filter(i => i.text.trim()) };
     await store.set("settings", "main", data); S.settings = data; toast("Đã lưu cài đặt."); render();
   };
 }
