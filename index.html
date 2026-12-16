@@ -887,7 +887,9 @@ async function doCheckin(todayRecs) {
   try {
     const dev = await claimDevice();
     const p = await getPosition(), nm = minOf(new Date());
-    const near = S.locations.filter(l => l.lat != null).map(l => ({ l, d: distM(p, l), allow: (l.radius || 50) + Math.min(p.acc || 0, 30) })).sort((a, b) => (a.d - a.allow) - (b.d - b.allow));
+    // Chống gian lận: vị trí quá mờ (sai số lớn) thì không nhận; phải nằm đúng trong bán kính đã đặt, không cộng thêm
+    if ((p.acc || 0) > 50) { btn.disabled = false; btn.innerHTML = old; return toast(`GPS đang chưa chính xác (sai số ~${Math.round(p.acc)} m). Bật Vị trí chính xác, bật Wi-Fi, đứng gần cửa rồi thử lại.`); }
+    const near = S.locations.filter(l => l.lat != null).map(l => ({ l, d: distM(p, l), allow: l.radius || 50 })).sort((a, b) => (a.d - a.allow) - (b.d - b.allow));
     const hit = near.find(x => x.d <= x.allow);
     if (hit) {
       const ses = daySessions(today()).find(x => x.locationId === hit.l.id && nm >= toMin(x.start) - S.settings.earlyCheckinMinutes && nm <= toMin(x.end));
