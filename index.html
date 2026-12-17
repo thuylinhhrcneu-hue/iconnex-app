@@ -190,7 +190,7 @@ nav.tabs button span{white-space:nowrap}
 .mscintro{background:#f3f7ff;border-left:4px solid #003faf;border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.55;margin:10px 0}
 .starpick{display:flex;gap:6px}.starpick button{border:1px solid #c9d6ee;background:#fff;border-radius:10px;padding:6px 10px;cursor:pointer;font-size:14px}.starpick button.on{border-color:#003faf;background:#eef4ff}.starpick button:disabled{opacity:.35;cursor:not-allowed}
 .kst{font-size:12px;letter-spacing:-1px}.topstars{display:flex;gap:8px;flex-wrap:wrap}.topstars .ts{display:flex;align-items:center;gap:6px;background:#fff8e6;border-radius:999px;padding:4px 10px 4px 6px;font-size:13px}.topstars .ts span{color:#b26a00;font-weight:700}
-.mainst{background:#fff4d6;color:#a15c00;font-weight:700;font-size:11px;padding:1px 7px;vertical-align:1px}.pcard.main{border-color:#f0c36d;box-shadow:0 0 0 1px #f0c36d inset}
+.pdst{background:#0b2a6f;color:#fff;font-weight:700;font-size:11px;padding:1px 7px;vertical-align:1px}.mainst{background:#fff4d6;color:#a15c00;font-weight:700;font-size:11px;padding:1px 7px;vertical-align:1px}.pcard.main{border-color:#f0c36d;box-shadow:0 0 0 1px #f0c36d inset}
 .viewas-bar{background:#e8f0ff;color:#003faf;font-size:12.5px;padding:7px 16px;text-align:center;position:sticky;top:0;z-index:60}.viewas-bar a{font-weight:700}
 .va-wrap{display:flex;align-items:center;gap:6px;flex:none;margin-right:6px;padding:5px 8px 5px 10px;border:1px solid #c9d6ee;border-radius:999px;background:#fff;color:#003faf;cursor:pointer}.va-wrap.on{background:#003faf;color:#fff;border-color:#003faf}.va-wrap svg{width:16px;height:16px;flex:none}.va-wrap select{border:0;background:transparent;color:inherit;font:inherit;font-size:12.5px;font-weight:600;padding:0 2px;outline:none;cursor:pointer;max-width:96px}.va-wrap.on select option{color:#262626}.viewas-bar .va-ic{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
 .demo-bar{background:#fff4e0;color:#7a4b00;font-size:12.5px;padding:6px 16px;text-align:center}
@@ -265,7 +265,7 @@ const GRADES = [
 const TSTATUS = [["todo", "Chưa làm", "grey"], ["doing", "Đang làm", ""], ["review", "Chờ duyệt", "purple"], ["done", "Xong", "ok"]];
 const PRIO = { high: ["Cao", "bad"], med: ["Vừa", "warn"], low: ["Thấp", "grey"] };
 const PCOLORS = ["#003faf", "#22ae4d", "#2f7fe0", "#6b3fb5", "#b26a00", "#b3261e", "#0f8a8a", "#c2185b"];
-const ROLE_SUGGEST = ["PL", "Content", "Design", "Media", "Event", "Partnership", "Social Media", "Digital Marketing", "Planning", "Report & Data", "Operation", "BD / Sales", "Research", "Recruitment", "Support"];
+const ROLE_SUGGEST = ["PD", "PL", "Content", "Design", "Media", "Event", "Partnership", "Social Media", "Digital Marketing", "Planning", "Report & Data", "Operation", "BD / Sales", "Research", "Recruitment", "Support"];
 const REQ = { leave: "Xin nghỉ", late: "Xin đi muộn", early: "Xin về sớm", online: "Làm online thay buổi offline" };
 
 /* ---------------- tiện ích ---------------- */
@@ -542,19 +542,25 @@ const isStaffRole = u => ["admin", "pl"].includes(u?.role);
 const MEMBER_ROLES = ["intern", "ctv", "pl"];
 const ROLE_TXT = { admin: "Quản trị", pl: "Core team", ctv: "CTV / Freelancer", intern: "Intern", pending: "Chờ duyệt" };
 const isPLRole = r => String(r || "").split(/[,/;·]+/).some(x => /^(pl|project lead)$/i.test(x.trim()));
+// PD (Project Director): phụ trách cao nhất của dự án, đứng trên PL. Có quyền quản lý dự án như PL.
+const isPDRole = r => String(r || "").split(/[,/;·]+/).some(x => /^(pd|project director)$/i.test(x.trim()));
+const isLeadRole = r => isPLRole(r) || isPDRole(r);
+const leadRank = r => isPDRole(r) ? 2 : isPLRole(r) ? 1 : 0;
 // Quản lý dự án: quản trị, người tạo dự án, hoặc người có vai trò PL trong dự án
-const canManageProject = p => !!p && (isAdmin() || p.createdBy === S.me?.uid || pPLs(p).includes(S.me?.uid));
+const canManageProject = p => !!p && (isAdmin() || p.createdBy === S.me?.uid || pPLs(p).includes(S.me?.uid) || pPDs(p).includes(S.me?.uid));
 // vai trò trong dự án: theo uid, cộng thêm vai trò gán sẵn cho email đã mời (khi bạn đó đăng nhập là tự khớp)
 const pRolesRaw = p => { const r = { ...(p?.roles || {}) }; Object.entries(p?.rolesByEmail || {}).forEach(([em, role]) => { const u = S.users.find(x => (x.email || "").toLowerCase() === em); if (u && !r[u.id]) r[u.id] = role; }); return r; };
 const pRoles = p => Object.fromEntries(Object.entries(pRolesRaw(p)).map(([k, v]) => [k, String(v || "").replace(/★\s*/g, "").trim()]));
 // Dự án chính của 1 người: quản trị đặt trong Thành viên › Sửa; chưa đặt thì lấy dự án có vai gắn ★ lúc nhập danh sách
 const mainProj = u => { if (!u) return ""; if (u.mainProjectId && S.projects.some(p => p.id === u.mainProjectId)) return u.mainProjectId; const p = S.projects.find(p => /★/.test(pRolesRaw(p)[u.id] || "")); return p?.id || ""; };
 const starTag = `<span class="chip xs mainst" title="Dự án chính">★ Chính</span>`;
-const pPLs = p => uniq([...(p?.plUids || []), ...Object.entries(pRoles(p)).filter(([, r]) => isPLRole(r)).map(([u]) => u)]);
+const pPDs = p => Object.entries(pRoles(p)).filter(([, r]) => isPDRole(r)).map(([u]) => u);
+const pdTag = `<span class="chip xs pdst" title="Project Director">PD</span>`;
+const pPLs = p => uniq([...(p?.plUids || []).filter(u => !isPDRole(pRoles(p)[u])), ...Object.entries(pRoles(p)).filter(([, r]) => isPLRole(r)).map(([u]) => u)]);
 const fullName = uid => S.users.find(u => u.id === uid)?.name || (uid === S.me?.uid ? S.profile?.name : "") || "Thành viên";
 // Tên gọi ngắn kiểu FPT: tên + chữ cái đầu họ và tên đệm (Trần Thị Thuỳ Linh → Linh TTT). Có biệt danh trong ngoặc thì dùng biệt danh: "Trần Thị Thuỳ Linh (Emily)" → Emily.
 // Trùng nhau thì đánh số: Hưng NQ1, Hưng NQ2 (theo thứ tự vào team).
-const nameCell = u => { const sh = userName(u.id); return sh && sh !== u.name ? `<b>${esc(sh)}</b><div class="small muted" style="font-weight:400">${esc(u.name)}</div>` : `<b>${esc(u.name)}</b>`; };
+const nameCell = u => { const sh = userName(u.id), tt = u.title ? `<div class="small" style="font-weight:600;color:#0b2a6f">${esc(u.title)}</div>` : ""; return (sh && sh !== u.name ? `<b>${esc(sh)}</b><div class="small muted" style="font-weight:400">${esc(u.name)}</div>` : `<b>${esc(u.name)}</b>`) + tt; };
 const nameKey = full => {
   // Quản trị có thể đặt tên gọi riêng trong Thành viên › Sửa (trường "nick")
   full = String(full || "").trim(); const m = full.match(/\(([^)]+)\)/); if (m && !/mẫu/i.test(m[1])) return m[1].trim();
@@ -698,7 +704,7 @@ async function loadProfile() {
   if (!p) {
     const email = (S.me.email || "").toLowerCase();
     const inv = email ? await store.get("invites", email) : null;
-    p = inv ? { name: inv.name || S.me.displayName || email.split("@")[0], email, role: inv.role, skill: inv.skill || "", phone: inv.phone || "", projectIds: inv.projectIds || [], active: true, pwChanged: store.demo ? false : !store.usesPassword(), createdAt: Date.now() }
+    p = inv ? { name: inv.name || S.me.displayName || email.split("@")[0], email, role: inv.role, title: inv.title || "", skill: inv.skill || "", phone: inv.phone || "", projectIds: inv.projectIds || [], active: true, pwChanged: store.demo ? false : !store.usesPassword(), createdAt: Date.now() }
       : { name: S.me.displayName || email.split("@")[0], email, role: ADMIN_EMAILS.map(x => x.toLowerCase()).includes(email) ? "admin" : "pending", projectIds: [], active: true, pwChanged: store.demo ? false : !store.usesPassword(), createdAt: Date.now() };
     await store.set("users", S.me.uid, p);
     p.id = S.me.uid;
@@ -1098,7 +1104,7 @@ async function viewProfileMe(v) {
   v.innerHTML = `
   <div class="card"><div class="row" style="flex-wrap:nowrap;gap:14px">
     <div style="position:relative">${avHtml(S.me.uid, 72)}<label class="btn ghost xs" style="position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);padding:1px 7px">Đổi<input type="file" id="ph" accept="image/*" style="display:none"></label></div>
-    <div style="min-width:0"><h2 style="margin:0;display:block" class="ell">${esc(u.name)}</h2><div class="small muted ell">${esc(roleTxt)}${u.skill ? " · " + esc(u.skill) : ""}</div><div class="small muted ell">${esc(u.email)}</div></div></div>
+    <div style="min-width:0"><h2 style="margin:0;display:block" class="ell">${esc(u.name)}</h2>${u.title ? `<div class="small ell" style="font-weight:600;color:#0b2a6f">${esc(u.title)}</div>` : ""}<div class="small muted ell">${esc(roleTxt)}${u.skill ? " · " + esc(u.skill) : ""}</div><div class="small muted ell">${esc(u.email)}</div></div></div>
     ${myProj.length ? `<div class="line" style="margin-top:12px;overflow-x:auto">${myProj.map(p => `<span class="chip grey">${pdot(p.id)}${esc(p.name)}${pRoles(p)[S.me.uid] ? " · " + esc(pRoles(p)[S.me.uid]) : ""}</span>`).join("")}</div>` : ""}
   </div>
   <div class="card"><h3>Thông tin cá nhân</h3>
@@ -1250,7 +1256,7 @@ async function setPresence(type, locId) {
 }
 const kStars = k => Math.max(1, Math.min(3, +k.stars || 1));
 const inRange = (t, a, b) => { const d = ymd(new Date(t)); return d >= a && d <= b; };
-const isLeaderU = uid => { const u = S.users.find(x => x.id === uid); return ["admin", "pl"].includes(u?.role) || S.projects.some(p => pPLs(p).includes(uid)); };
+const isLeaderU = uid => { const u = S.users.find(x => x.id === uid); return ["admin", "pl"].includes(u?.role) || S.projects.some(p => pPLs(p).includes(uid) || pPDs(p).includes(uid)); };
 async function myStreaks() {
   const out = { sched: 0, onTime: 0, done: 0, kudos: 0 };
   try {
@@ -1537,25 +1543,25 @@ async function viewTasks(v) {
 function rosterCard(p) {
   const R = pRoles(p), me = S.me.uid;
   const people = S.users.filter(u => u.active !== false && u.role !== "pending" && (R[u.id] || (u.projectIds || []).includes(p.id)));
-  people.sort((a, b) => isPLRole(R[b.id]) - isPLRole(R[a.id]) || (ROLE_ORDER[a.role] ?? 5) - (ROLE_ORDER[b.role] ?? 5) || !!R[b.id] - !!R[a.id] || (a.name || "").localeCompare(b.name || "", "vi"));
+  people.sort((a, b) => leadRank(R[b.id]) - leadRank(R[a.id]) || (ROLE_ORDER[a.role] ?? 5) - (ROLE_ORDER[b.role] ?? 5) || !!R[b.id] - !!R[a.id] || (a.name || "").localeCompare(b.name || "", "vi"));
   const admins = sortPeople(S.users.filter(u => u.role === "admin" && u.active !== false && !people.includes(u)));
   const inP = people.some(u => u.id === me);
   return `<div class="card"><div class="row" style="justify-content:space-between">
-      <div><h3 style="margin:0">${pdot(p.id)}Phân vai · ${esc(p.name)}</h3><div class="small muted">${people.length} người · PL: ${esc(pPLs(p).map(userName).join(", ") || "chưa có")}</div></div>
+      <div><h3 style="margin:0">${pdot(p.id)}Phân vai · ${esc(p.name)}</h3><div class="small muted">${people.length} người${pPDs(p).length ? ` · PD: ${esc(pPDs(p).map(userName).join(", "))}` : ""} · PL: ${esc(pPLs(p).map(userName).join(", ") || "chưa có")}</div></div>
       <div class="row" style="gap:6px">${canManageProject(p) ? `<button class="btn ghost xs" data-editp="${p.id}">Sửa dự án & phân vai</button>` : ""}<button class="btn xs" data-myrole="${p.id}">${inP ? "Vai trò của tôi" : "Tham gia dự án này"}</button></div></div>
     ${p.kpi ? `<div class="small" style="margin-top:8px"><b>KPI dự án:</b><ul style="margin:4px 0 0;padding-left:18px">${p.kpi.split(/\n+/).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
     ${admins.length ? `<div class="small" style="margin-top:8px;padding:8px 10px;background:var(--soft);border-radius:10px"><b>Quản trị:</b> ${admins.map(u => esc(u.name)).join(", ")} · theo dõi và duyệt mọi dự án</div>` : ""}
-    <div class="roster">${people.map(u => `<div class="rr">${avHtml(u.id)}<span class="ell" style="flex:1">${esc(u.name)}${u.id === me ? " (bạn)" : ""}${mainProj(u) === p.id ? " " + starTag : ""}${u.role !== "intern" ? ` <span class="small muted">· ${esc(ROLE_TXT[u.role] || "")}</span>` : ""}</span>${(R[u.id] || "").split(/[,/;·]+/).map(x => x.trim()).filter(Boolean).map(x => `<span class="chip ${isPLRole(x) ? "" : "grey"}">${esc(x)}</span>`).join("") || `<span class="chip warn">Chưa chọn vai</span>`}</div>`).join("") || `<p class="small muted">Chưa có ai. Bấm "Tham gia dự án này" để chọn vai của bạn.</p>`}</div>
+    <div class="roster">${people.map(u => `<div class="rr">${avHtml(u.id)}<span class="ell" style="flex:1">${esc(u.name)}${u.id === me ? " (bạn)" : ""}${mainProj(u) === p.id ? " " + starTag : ""}${u.title ? ` <span class="small muted">· ${esc(u.title)}</span>` : u.role !== "intern" ? ` <span class="small muted">· ${esc(ROLE_TXT[u.role] || "")}</span>` : ""}</span>${(R[u.id] || "").split(/[,/;·]+/).map(x => x.trim()).filter(Boolean).map(x => isPDRole(x) ? pdTag : `<span class="chip ${isPLRole(x) ? "" : "grey"}">${esc(x)}</span>`).join("") || `<span class="chip warn">Chưa chọn vai</span>`}</div>`).join("") || `<p class="small muted">Chưa có ai. Bấm "Tham gia dự án này" để chọn vai của bạn.</p>`}</div>
   </div>`;
 }
 function pickMyRole(p) {
   if (!p) return;
   const me = S.me.uid, cur = (pRoles(p)[me] || "").split(/[,/;·]+/).map(x => x.trim()).filter(Boolean);
   const canPL = canManageProject(p);
-  const opts = ROLE_SUGGEST.filter(r => canPL || !isPLRole(r));
+  const opts = ROLE_SUGGEST.filter(r => canPL || !isLeadRole(r));
   const extra = cur.filter(x => !opts.includes(x));
   const m = modal(`<h2>Vai trò của bạn · ${esc(p.name)}</h2>
-    <p class="small muted" style="margin-top:0">Chọn một hoặc nhiều việc bạn đảm nhận trong dự án này. Mỗi dự án chọn riêng.${canPL ? "" : " Vai trò PL do quản trị hoặc PL của dự án gán."}</p>
+    <p class="small muted" style="margin-top:0">Chọn một hoặc nhiều việc bạn đảm nhận trong dự án này. Mỗi dự án chọn riêng.${canPL ? "" : " Vai trò PD/PL do quản trị hoặc người phụ trách dự án gán."}</p>
     <div class="pick" id="rp">${[...opts, ...extra].map(r => `<label><input type="checkbox" value="${esc(r)}" ${cur.includes(r) ? "checked" : ""}> ${esc(r)}</label>`).join("")}</div>
     <label class="f">Vai trò khác (tuỳ chọn)</label><input class="i" id="ro" placeholder="VD: Copywriter, MC">
     <div class="row" style="margin-top:14px">${cur.length && !(S.profile.projectIds || []).includes(p.id) ? `<button class="btn ghost" id="leave" style="color:var(--bad)">Rời dự án</button>` : ""}<span class="sp"></span><button class="btn ghost" id="x">Huỷ</button><button class="btn" id="ok">Lưu</button></div>`);
@@ -1571,7 +1577,7 @@ function pickMyRole(p) {
   $("#ok", m).onclick = () => {
     const picked = [...m.querySelectorAll("#rp input:checked")].map(i => i.value), other = $("#ro", m).value.trim();
     const all = uniq([...picked, ...other.split(/[,/;]+/).map(x => x.trim()).filter(Boolean)]);
-    if (!canPL && all.some(isPLRole)) return toast("Vai trò PL do quản trị hoặc PL của dự án gán.");
+    if (!canPL && all.some(isLeadRole)) return toast("Vai trò PD/PL do quản trị hoặc người phụ trách dự án gán.");
     if (!all.length) return toast("Chọn ít nhất 1 vai trò.");
     save(all.join(", "));
   };
@@ -2164,13 +2170,14 @@ function editInvite(inv) {
     const email = (inv?.id || $("#me", m).value).trim().toLowerCase(), name = $("#mn", m).value.trim();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !name) return toast("Nhập họ tên và email hợp lệ.");
     if (!inv && S.users.some(u => (u.email || "").toLowerCase() === email)) return toast("Email này đã là thành viên.");
-    await store.set("invites", email, { name, email, role: $("#mr", m).value, skill: $("#ms", m).value.trim(), phone: $("#mph", m).value.trim(), projectIds: [...m.querySelectorAll("#mp input:checked")].map(i => i.value), createdAt: inv?.createdAt || Date.now(), invitedBy: S.me.uid });
+    await store.set("invites", email, { name, email, role: $("#mr", m).value, skill: $("#ms", m).value.trim(), phone: $("#mph", m).value.trim(), projectIds: [...m.querySelectorAll("#mp input:checked")].map(i => i.value), title: inv?.title || "", createdAt: inv?.createdAt || Date.now(), invitedBy: S.me.uid });
     m.remove(); toast("Đã thêm. Bạn ấy đăng nhập bằng email này là vào được."); render();
   };
 }
 function editMember(u) {
   const m = modal(`<h2>${esc(u.name)}</h2><div class="small muted">${esc(u.email)}</div>
     <label class="f">Họ tên</label><input class="i" id="mn" value="${esc(u.name)}">
+    <label class="f">Chức danh</label><input class="i" id="mtt" value="${esc(u.title || "")}" placeholder="VD: Head of Operations, CEO & Co-founder (để trống nếu không cần)">
     <label class="f">Tên gọi trong app</label><input class="i" id="mnk" value="${esc(u.nick || "")}" placeholder="Để trống = tự đặt: ${esc(nameKey(u.name))}"><div class="small muted">Tự đặt kiểu FPT: tên + chữ cái đầu họ, tên đệm (Trần Thị Thuỳ Linh → LinhTTT). Trùng thì thêm số 1, 2.</div>
     <div class="grid2"><div><label class="f">Vai trò</label>${roleSel(u.role === "pending" ? "intern" : u.role)}</div><div><label class="f">Chuyên môn</label><input class="i" id="ms" value="${esc(u.skill || "")}"></div></div>
     <label class="f">Số điện thoại</label><input class="i" id="mph" type="tel" value="${esc(u.phone || "")}">
@@ -2181,7 +2188,7 @@ function editMember(u) {
   $("#x", m).onclick = () => m.remove();
   $("#rpw", m).onclick = async () => { try { toast(await store.resetPw(u.email)); } catch (e) { toast("Không gửi được: " + e.message); } };
   $("#lock", m)?.addEventListener("click", async () => { await store.set("users", u.id, { active: u.active === false }, true); m.remove(); await loadShared(); render(); });
-  $("#ok", m).onclick = async () => { const mainId = $("#mmain", m).value; if (mainId && !m.querySelector(`#mp input[value="${mainId}"]`)?.checked) { const cb = m.querySelector(`#mp input[value="${mainId}"]`); if (cb) cb.checked = true; } await store.set("users", u.id, { mainProjectId: mainId, nick: $("#mnk", m).value.trim(), name: $("#mn", m).value.trim() || u.name, skill: $("#ms", m).value.trim(), phone: $("#mph", m).value.trim(), role: u.id === S.me.uid ? u.role : $("#mr", m).value, projectIds: [...m.querySelectorAll("#mp input:checked")].map(i => i.value), active: u.active !== false }, true); m.remove(); await loadShared(); toast("Đã lưu."); render(); };
+  $("#ok", m).onclick = async () => { const mainId = $("#mmain", m).value; if (mainId && !m.querySelector(`#mp input[value="${mainId}"]`)?.checked) { const cb = m.querySelector(`#mp input[value="${mainId}"]`); if (cb) cb.checked = true; } await store.set("users", u.id, { mainProjectId: mainId, title: $("#mtt", m).value.trim(), nick: $("#mnk", m).value.trim(), name: $("#mn", m).value.trim() || u.name, skill: $("#ms", m).value.trim(), phone: $("#mph", m).value.trim(), role: u.id === S.me.uid ? u.role : $("#mr", m).value, projectIds: [...m.querySelectorAll("#mp input:checked")].map(i => i.value), active: u.active !== false }, true); m.remove(); await loadShared(); toast("Đã lưu."); render(); };
 }
 
 async function viewProjects(v) {
@@ -2193,8 +2200,8 @@ async function viewProjects(v) {
   v.innerHTML = `<button class="btn big" id="add2" style="width:100%;margin-bottom:12px">＋ Tạo dự án mới</button>
     ${noProj.length ? `<div class="card" style="border-color:#f3d9a8"><b>Chưa vào dự án nào (${noProj.length})</b><div class="small muted">Nhắc các bạn vào Task › "Tham gia dự án" để tự chọn dự án và vai trò, hoặc PL thêm vào.</div><div class="row" style="gap:6px;margin-top:8px">${noProj.map(u => `<span class="chip grey">${esc(u.name)}</span>`).join("")}</div></div>` : ""}
     <div class="card"><h2>Dự án</h2>
-    <div class="scroll" style="margin-top:10px"><table class="t"><tr><th>Dự án</th><th>Khách hàng</th><th>PL</th><th>Thành viên</th><th>Tiến độ task</th><th>Trạng thái</th><th></th></tr>
-    ${S.projects.map(p => { const ks = tasks.filter(k => k.projectId === p.id), d = ks.filter(k => k.status === "done").length, late = ks.filter(isLate).length; return `<tr><td><b>${pdot(p.id)}${esc(p.name)}</b> <span class="small muted">${esc(p.type || "")}</span></td><td class="small">${esc(p.client || "")}</td><td class="small">${esc(pPLs(p).map(userName).join(", ") || invRoles(p).filter(x => isPLRole(x.r)).map(x => x.name).join(", ") || "—")}</td><td class="small">${peopleOf(p).sort((a, b) => isPLRole(b.r) - isPLRole(a.r) || (ROLE_ORDER[a.role] ?? 5) - (ROLE_ORDER[b.role] ?? 5) || !!b.r - !!a.r).map(x => `<span class="inl">${esc(x.name)}${x.r ? ` <span class="chip grey">${esc(x.r)}</span>` : ` <span class="chip warn">chưa phân vai</span>`}${x.wait ? ` <span class="small muted">(chưa đăng nhập)</span>` : ""}</span>`).join("") || `<span class="muted">Chưa phân người</span>`}</td><td style="min-width:140px"><div class="prog"><i style="width:${ks.length ? Math.round(d / ks.length * 100) : 0}%"></i></div><div class="small muted">${d}/${ks.length} xong${late ? ` · <span style="color:var(--bad)">${late} trễ</span>` : ""}</div></td><td>${p.status === "closed" ? `<span class="chip grey">Đã đóng</span>` : `<span class="chip ok">Đang chạy</span>`}</td><td><button class="btn ghost xs" data-e="${p.id}">Sửa</button> <button class="btn ghost xs" data-t="${p.id}">Task</button></td></tr>`; }).join("")}
+    <div class="scroll" style="margin-top:10px"><table class="t"><tr><th>Dự án</th><th>Khách hàng</th><th>PD · PL</th><th>Thành viên</th><th>Tiến độ task</th><th>Trạng thái</th><th></th></tr>
+    ${S.projects.map(p => { const ks = tasks.filter(k => k.projectId === p.id), d = ks.filter(k => k.status === "done").length, late = ks.filter(isLate).length; return `<tr><td><b>${pdot(p.id)}${esc(p.name)}</b> <span class="small muted">${esc(p.type || "")}</span></td><td class="small">${esc(p.client || "")}</td><td class="small">${(() => { const pd = uniq([...pPDs(p).map(userName), ...invRoles(p).filter(x => isPDRole(x.r)).map(x => x.name)]), pl = uniq([...pPLs(p).map(userName), ...invRoles(p).filter(x => isPLRole(x.r)).map(x => x.name)]); return (pd.length ? `<div><b>PD</b> ${esc(pd.join(", "))}</div>` : "") + `<div><b>PL</b> ${esc(pl.join(", ") || "—")}</div>`; })()}</td><td class="small">${peopleOf(p).sort((a, b) => leadRank(b.r) - leadRank(a.r) || (ROLE_ORDER[a.role] ?? 5) - (ROLE_ORDER[b.role] ?? 5) || !!b.r - !!a.r).map(x => `<span class="inl">${esc(x.name)}${x.r ? ` <span class="chip grey">${esc(x.r)}</span>` : ` <span class="chip warn">chưa phân vai</span>`}${x.wait ? ` <span class="small muted">(chưa đăng nhập)</span>` : ""}</span>`).join("") || `<span class="muted">Chưa phân người</span>`}</td><td style="min-width:140px"><div class="prog"><i style="width:${ks.length ? Math.round(d / ks.length * 100) : 0}%"></i></div><div class="small muted">${d}/${ks.length} xong${late ? ` · <span style="color:var(--bad)">${late} trễ</span>` : ""}</div></td><td>${p.status === "closed" ? `<span class="chip grey">Đã đóng</span>` : `<span class="chip ok">Đang chạy</span>`}</td><td><button class="btn ghost xs" data-e="${p.id}">Sửa</button> <button class="btn ghost xs" data-t="${p.id}">Task</button></td></tr>`; }).join("")}
     </table></div></div>`;
   $("#add2", v).onclick = () => editProject(null);
   v.querySelectorAll("[data-e]").forEach(b => b.onclick = () => editProject(S.projects.find(p => p.id === b.dataset.e)));
@@ -2222,7 +2229,7 @@ async function editProject(p) {
     const name = $("#pn", m).value.trim(); if (!name) return toast("Nhập tên dự án.");
     const on = new Set([...m.querySelectorAll("#pm input[type=checkbox]:checked")].map(i => i.value)), roles = {};
     m.querySelectorAll("#pm [data-role]").forEach(i => { if (on.has(i.dataset.role) && i.value.trim()) roles[i.dataset.role] = i.value.trim(); });
-    const plUids = Object.keys(roles).filter(u => isPLRole(roles[u]));
+    const plUids = Object.keys(roles).filter(u => isLeadRole(roles[u])); // PD cũng có quyền quản lý dự án
     const rolesByEmail = {}, invOn = new Set();
     m.querySelectorAll("#pm input[data-inv]:checked").forEach(i => invOn.add(i.dataset.inv));
     m.querySelectorAll("#pm [data-irole]").forEach(i => { if (invOn.has(i.dataset.irole) && i.value.trim()) rolesByEmail[i.dataset.irole] = i.value.trim(); });
