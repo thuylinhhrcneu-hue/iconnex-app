@@ -365,6 +365,16 @@ async function makeFirebaseStore() {
       catch { throw new Error("Mật khẩu hiện tại chưa đúng."); }
       await A.updatePassword(u, newPw);
     },
+    // Tài khoản đăng nhập bằng Google chưa có mật khẩu: gắn thêm mật khẩu cho cùng email
+    async setPw(newPw) {
+      const u = auth.currentUser, cred = () => A.EmailAuthProvider.credential(u.email, newPw);
+      try { await A.linkWithCredential(u, cred()); }
+      catch (e) {
+        if (e.code === "auth/requires-recent-login") { await A.reauthenticateWithPopup(u, new A.GoogleAuthProvider()); await A.linkWithCredential(u, cred()); }
+        else if (e.code === "auth/provider-already-linked") throw new Error("Tài khoản đã có mật khẩu. Dùng Đổi mật khẩu.");
+        else throw new Error("Chưa tạo được mật khẩu. Thử đăng xuất, đăng nhập lại bằng Google rồi làm lại.");
+      }
+    },
     async changeEmail(pw, ne) {
       const u = auth.currentUser;
       try { await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, pw)); } catch { throw new Error("Mật khẩu hiện tại chưa đúng."); }
@@ -769,6 +779,7 @@ function renderVerify(u) {
   $("#ok").onclick = async () => { if (await store.reloadVerified()) { location.reload(); } else toast("Email chưa được xác minh. Mở thư và bấm link trước nhé."); };
 }
 function openChangePw(forced) {
+  if (!store.demo && !store.usesPassword()) return openCreatePw();
   const html = `<h2>${forced ? "Đổi mật khẩu lần đầu" : "Đổi mật khẩu"}</h2>
     ${forced ? `<p class="small muted" style="margin-top:0">Bạn đang dùng mật khẩu mặc định. Đặt mật khẩu riêng để không ai khác đăng nhập được bằng email của bạn.</p>` : ""}
     <label class="f">Mật khẩu hiện tại</label><div class="pwwrap"><input class="i" id="op" type="password" value="${forced ? "" : ""}" placeholder="${forced ? "12345678" : ""}" autocomplete="current-password"><button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1"><svg class="ic-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="ic-eyeoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.2 3.2"/><path d="M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M2 2l20 20"/></svg></button></div>
@@ -790,6 +801,23 @@ function openChangePw(forced) {
       await store.set("users", S.me.uid, { pwChanged: true }, true); S.profile.pwChanged = true;
       toast("Đã đổi mật khẩu."); if (forced) render(); else m.remove();
     } catch (e) { toast(e.message); }
+  };
+}
+
+function openCreatePw() {
+  const eye = `<button type="button" class="eye" aria-label="Hiện mật khẩu" tabindex="-1"><svg class="ic-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="ic-eyeoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l20 20"/><path d="M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M10.7 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.2 3.2"/></svg></button>`;
+  const m = modal(`<h2>Tạo mật khẩu</h2>
+    <p class="small" style="margin-top:0">Bạn đang <b>đăng nhập bằng Google</b> nên <b>không cần mật khẩu</b>: lần sau cứ bấm "Đăng nhập bằng Google" là vào. Chỉ tạo mật khẩu nếu bạn muốn đăng nhập thêm bằng email + mật khẩu.</p>
+    <label class="f">Mật khẩu mới (ít nhất 8 ký tự)</label><div class="pwwrap"><input class="i" id="np" type="password" autocomplete="new-password">${eye}</div>
+    <label class="f">Nhập lại mật khẩu mới</label><div class="pwwrap"><input class="i" id="np2" type="password" autocomplete="new-password">${eye}</div>
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" id="x">Để sau</button><button class="btn" id="ok">Tạo mật khẩu</button></div>`);
+  $("#x", m).onclick = () => m.remove();
+  $("#ok", m).onclick = async () => {
+    const np = $("#np", m).value, np2 = $("#np2", m).value;
+    if (np.length < 8) return toast("Mật khẩu cần ít nhất 8 ký tự.");
+    if (np !== np2) return toast("Hai lần nhập chưa khớp.");
+    if (np === DEFAULT_PW) return toast("Chọn mật khẩu khác 12345678.");
+    try { await store.setPw(np); await store.set("users", S.me.uid, { pwChanged: true }, true); toast("Đã tạo mật khẩu. Bạn đăng nhập được bằng Google hoặc email + mật khẩu."); m.remove(); render(); } catch (e) { toast(e.message); }
   };
 }
 
@@ -1073,7 +1101,7 @@ async function viewProfileMe(v) {
     <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn sm" id="sv">Lưu</button></div></div>
   <div class="card"><h3>Tài khoản</h3>
     <div class="line"><span style="width:110px" class="muted small">Email đăng nhập</span><span class="ell">${esc(u.email)}</span><button class="btn ghost xs" id="em">Đổi email</button></div>
-    <div class="line"><span style="width:110px" class="muted small">Mật khẩu</span><span class="ell">••••••••</span><button class="btn ghost xs" id="pw">Đổi mật khẩu</button></div>
+    <div class="line"><span style="width:110px" class="muted small">Mật khẩu</span>${!store.demo && !store.usesPassword() ? `<span class="ell small">Đăng nhập bằng Google, không cần mật khẩu</span><button class="btn ghost xs" id="pw">Tạo mật khẩu</button>` : `<span class="ell">••••••••</span><button class="btn ghost xs" id="pw">Đổi mật khẩu</button>`}</div>
   </div>
   <div class="card"><h3>Cài đặt</h3>
     <div class="line click" id="gd2" style="cursor:pointer"><span>📖</span><span class="ell">Hướng dẫn sử dụng app</span><span class="muted">›</span></div>
