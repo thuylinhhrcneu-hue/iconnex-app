@@ -6,6 +6,8 @@
 <title>iConnex · Chấm công, Task &amp; MSC</title>
 <meta name="theme-color" content="#003faf">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin><link rel="preconnect" href="https://firestore.googleapis.com" crossorigin><link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"><link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"><link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js">
 <link rel="icon" href="favicon-32.png?v=3" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
 <meta name="apple-mobile-web-app-title" content="iConnex">
@@ -190,7 +192,7 @@ nav.tabs button span{white-space:nowrap}
 .mscintro{background:#f3f7ff;border-left:4px solid #003faf;border-radius:10px;padding:10px 12px;font-size:13.5px;line-height:1.55;margin:10px 0}
 .starpick{display:flex;gap:6px}.starpick button{border:1px solid #c9d6ee;background:#fff;border-radius:10px;padding:6px 10px;cursor:pointer;font-size:14px}.starpick button.on{border-color:#003faf;background:#eef4ff}.starpick button:disabled{opacity:.35;cursor:not-allowed}
 .kst{font-size:12px;letter-spacing:-1px}.topstars{display:flex;gap:8px;flex-wrap:wrap}.topstars .ts{display:flex;align-items:center;gap:6px;background:#fff8e6;border-radius:999px;padding:4px 10px 4px 6px;font-size:13px}.topstars .ts span{color:#b26a00;font-weight:700}
-.pdst{background:#0b2a6f;color:#fff;font-weight:700;font-size:11px;padding:1px 7px;vertical-align:1px}.mainst{background:#fff4d6;color:#a15c00;font-weight:700;font-size:11px;padding:1px 7px;vertical-align:1px}.pcard.main{border-color:#f0c36d;box-shadow:0 0 0 1px #f0c36d inset}
+.pdst{background:#0b2a6f;color:#fff;font-weight:700;font-size:11px;padding:1px 7px;vertical-align:1px}.ptr{position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:50%;transform:translateX(-50%);background:#0b2a6f;color:#fff;font-size:13px;font-weight:600;padding:7px 14px;border-radius:999px;z-index:9999;box-shadow:0 4px 14px rgba(0,0,0,.18)}.mainst{background:#fff4d6;color:#a15c00;font-weight:700;font-size:11px;padding:1px 7px;vertical-align:1px}.pcard.main{border-color:#f0c36d;box-shadow:0 0 0 1px #f0c36d inset}
 .viewas-bar{background:#e8f0ff;color:#003faf;font-size:12.5px;padding:7px 16px;text-align:center;position:sticky;top:0;z-index:60}.viewas-bar a{font-weight:700}
 .va-wrap{display:flex;align-items:center;gap:6px;flex:none;margin-right:6px;padding:5px 8px 5px 10px;border:1px solid #c9d6ee;border-radius:999px;background:#fff;color:#003faf;cursor:pointer}.va-wrap.on{background:#003faf;color:#fff;border-color:#003faf}.va-wrap svg{width:16px;height:16px;flex:none}.va-wrap select{border:0;background:transparent;color:inherit;font:inherit;font-size:12.5px;font-weight:600;padding:0 2px;outline:none;cursor:pointer;max-width:96px}.va-wrap.on select option{color:#262626}.viewas-bar .va-ic{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
 .demo-bar{background:#fff4e0;color:#7a4b00;font-size:12.5px;padding:6px 16px;text-align:center}
@@ -340,9 +342,7 @@ function makeDemoStore() {
 async function makeFirebaseStore() {
   const live = {};
   const V = "10.12.2";
-  const appMod = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
-  const A = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
-  const F = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-firestore.js`);
+  const [appMod, A, F] = await Promise.all(["app", "auth", "firestore"].map(n => import(`https://www.gstatic.com/firebasejs/${V}/firebase-${n}.js`)));
   const app = appMod.initializeApp(FIREBASE_CONFIG), auth = A.getAuth(app), db = F.getFirestore(app);
   A.getRedirectResult(auth).catch(() => {});
   return {
@@ -714,18 +714,19 @@ async function loadProfile() {
   S.profile = p;
 }
 async function loadShared() {
-  const st = await store.get("settings", "main");
-  S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...(st || {}) };
-  const [locs, ses, users, projects] = await Promise.all([
+  const [st, cyc, locs, ses, users, projects] = await Promise.all([
+    store.get("settings", "main"),
+    store.list("cycles"),
     store.list("locations"),
     store.list("sessions", [["date", ">=", ymd(addDays(new Date(), -120))]]),
     store.list("users"),
     store.list("projects")
   ]);
+  S.settings = { ...structuredClone(DEFAULT_SETTINGS), ...(st || {}) };
   S.locations = locs; S.sessions = ses; S.projects = projects.sort((a, b) => (a.name || "").localeCompare(b.name || "", "vi"));
   S.users = users.sort((a, b) => (a.name || "").localeCompare(b.name || "", "vi"));
   const me = S.users.find(u => u.id === S.me.uid); if (me) S.profile = me;
-  S.cycles = (await store.list("cycles")).sort((a, b) => (b.start || "").localeCompare(a.start || ""));
+  S.cycles = cyc.sort((a, b) => (b.start || "").localeCompare(a.start || ""));
   if (S.demoSpot === undefined) S.demoSpot = S.settings.defaultLocationId;
   if (!S.cycles.find(c => c.id === S.cycleId)) S.cycleId = (S.cycles.find(c => c.start <= today() && today() <= c.end) || S.cycles[0])?.id || null;
   S.badge = 0;
@@ -735,6 +736,34 @@ async function loadShared() {
   }
 }
 const myProjectIds = () => isStaff() ? S.projects.map(p => p.id) : uniq([...(S.profile.projectIds || []), ...S.projects.filter(p => p.createdBy === S.me.uid || pRoles(p)[S.me.uid]).map(p => p.id)]);
+
+/* ---------------- tự làm mới khi mở lại app ----------------
+   App cài ra màn hình chính (iPhone) không có nút tải lại và giữ trang cũ trong bộ nhớ,
+   nên khi người dùng quay lại app: tải lại dữ liệu; nếu đã có bản app mới thì tải lại cả trang. */
+const BUILD = "2026-12-17b";
+S._loadedAt = Date.now();
+async function checkNewBuild() {
+  if (DEMO) return false;
+  try { const t = await (await fetch(location.pathname + "?b=" + Date.now(), { cache: "no-store" })).text(); const m = t.match(/const BUILD = "([^"]+)"/); if (m && m[1] !== BUILD) { location.reload(); return true; } } catch (e) {}
+  return false;
+}
+async function softRefresh(force) {
+  if (!S.me || !S.profile || S._refreshing) return;
+  if (!force && (Date.now() - S._loadedAt < 30000 || document.querySelector(".modal, .ov"))) return;
+  const a = document.activeElement; if (!force && a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  S._refreshing = true;
+  try { if (await checkNewBuild()) return; await loadProfile(); await loadShared(); S._loadedAt = Date.now(); const y = scrollY; render(); scrollTo(0, y); } catch (e) {} finally { S._refreshing = false; }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") softRefresh(); });
+addEventListener("pageshow", e => { if (e.persisted) softRefresh(); });
+addEventListener("focus", () => softRefresh());
+// Kéo xuống ở đầu trang để làm mới (app ngoài màn hình chính không có sẵn thao tác này)
+(() => {
+  let y0 = null, tip = null;
+  addEventListener("touchstart", e => { y0 = scrollY <= 0 && !document.querySelector(".modal, .ov") ? e.touches[0].clientY : null; }, { passive: true });
+  addEventListener("touchmove", e => { if (y0 == null) return; const d = e.touches[0].clientY - y0; if (d > 30) { if (!tip) { tip = document.createElement("div"); tip.className = "ptr"; document.body.appendChild(tip); } tip.textContent = d > 90 ? "↻ Thả tay để làm mới" : "↓ Kéo xuống để làm mới"; tip.style.opacity = Math.min(1, d / 90); } }, { passive: true });
+  addEventListener("touchend", e => { const d = y0 == null ? 0 : (e.changedTouches[0].clientY - y0); y0 = null; if (tip) { if (d > 90) { tip.textContent = "Đang làm mới…"; softRefresh(true).finally(() => { tip?.remove(); tip = null; toast("Đã cập nhật."); }); } else { tip.remove(); tip = null; } } }, { passive: true });
+})();
 
 /* ---------------- đăng nhập ---------------- */
 function renderLogin() {
