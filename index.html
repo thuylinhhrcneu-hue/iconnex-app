@@ -613,6 +613,9 @@ function daySessions(ds) {
   return list.sort((a, b) => toMin(a.start) - toMin(b.start));
 }
 const requiredOn = ds => daySessions(ds).some(s => s.required);
+// Xin nghỉ theo buổi: r.shift = "s" | "c" | "t"; không có hoặc "all" = cả ngày
+const leaveCovers = (r, sh) => !r.shift || r.shift === "all" || r.shift === sh;
+const shiftTxt = r => r.type === "leave" && r.shift && r.shift !== "all" ? ` (buổi ${SHIFTS.find(x => x.id === r.shift)?.name.toLowerCase()})` : "";
 const approvedReq = (reqs, uid, ds, type) => reqs.find(r => r.uid === uid && r.status === "approved" && r.type === type && r.date <= ds && (r.dateTo || r.date) >= ds);
 
 /* thống kê chuyên cần, xin phép, deadline của 1 người trong khoảng ngày */
@@ -632,7 +635,7 @@ function personStats(uid, from, to, { recs = [], reqs = [], tasks = [], scheds =
       if (off.some(r => r.late)) { o.lateAll++; if (!approvedReq(reqs, uid, ds, "late")) o.lateNoPermit++; }
       const lastOut = Math.max(...off.map(r => r.outAt || 0)), sesEnd = Math.max(...ses.map(s => toMin(s.end)));
       if (lastOut && minOf(new Date(lastOut)) < sesEnd - 10 && !approvedReq(reqs, uid, ds, "early")) o.earlyNoPermit++;
-    } else if (approvedReq(reqs, uid, ds, "leave") || approvedReq(reqs, uid, ds, "online")) o.excused++;
+    } else if (reqs.some(r => r.uid === uid && r.status === "approved" && r.type === "leave" && r.date <= ds && (r.dateTo || r.date) >= ds && ses.some(x => leaveCovers(r, shiftOf(x.start)))) || approvedReq(reqs, uid, ds, "online")) o.excused++;
     else if (ds < t || nowMin > Math.max(...ses.map(s => toMin(s.end)))) o.absent++;
   }
   o.onlineDays = new Set(mine.filter(r => r.type === "online").map(r => r.date)).size;
@@ -740,7 +743,7 @@ const myProjectIds = () => isStaff() ? S.projects.map(p => p.id) : uniq([...(S.p
 /* ---------------- tự làm mới khi mở lại app ----------------
    App cài ra màn hình chính (iPhone) không có nút tải lại và giữ trang cũ trong bộ nhớ,
    nên khi người dùng quay lại app: tải lại dữ liệu; nếu đã có bản app mới thì tải lại cả trang. */
-const BUILD = "2026-12-17b";
+const BUILD = "2026-12-17c";
 S._loadedAt = Date.now();
 async function checkNewBuild() {
   if (DEMO) return false;
@@ -961,7 +964,7 @@ async function viewHome(v) {
     <div style="margin:8px 0 12px">
     ${ses.length ? ses.map(x => `<div class="line"><span>📍</span><b>${esc(x.start)}–${esc(x.end)}</b><span class="ell" title="${esc(locName(x.locationId))}">${esc(x.title === "Buổi offline cố định" ? locName(x.locationId) : x.title + " · " + locName(x.locationId))}</span>${x.required && isInternMe() ? `<span class="chip bad">Bắt buộc</span>` : `<span class="chip grey">${x.required ? "Buổi team" : "Tự chọn"}</span>`}</div>`).join("")
       : `<div class="line muted small">Hôm nay không có buổi offline bắt buộc.</div>`}
-    ${todayReqs.map(r => `<div class="line small"><span class="chip ${r.status === "approved" ? "ok" : "warn"}">${REQ[r.type]} · ${r.status === "approved" ? "đã duyệt" : "chờ duyệt"}</span><span class="ell muted">${esc(r.reason || "")}</span></div>`).join("")}
+    ${todayReqs.map(r => `<div class="line small"><span class="chip ${r.status === "approved" ? "ok" : "warn"}">${REQ[r.type]}${shiftTxt(r)} · ${r.status === "approved" ? "đã duyệt" : "chờ duyệt"}</span><span class="ell muted">${esc(r.reason || "")}</span></div>`).join("")}
     </div>
     <div id="actions"></div>
     ${DEMO ? `<div class="line small muted" style="margin-top:10px">Demo · giả lập đang đứng ở: <select class="i" id="spot" style="width:auto;padding:3px 8px">${S.locations.map(l => `<option value="${l.id}" ${S.demoSpot === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}<option value="other" ${S.demoSpot === "other" ? "selected" : ""}>Quán khác, chưa lưu</option><option value="real" ${S.demoSpot === "real" ? "selected" : ""}>Vị trí thật của máy</option></select></div>` : ""}
@@ -970,7 +973,7 @@ async function viewHome(v) {
   ${todayRecs.length ? `<div class="card"><h3>Các lượt hôm nay</h3><div class="scroll"><table class="t"><tr><th>Loại</th><th>Địa điểm</th><th>Vào</th><th>Ra</th><th>Thời gian</th><th></th></tr>
       ${todayRecs.map(r => `<tr><td>${typeChip(r)}</td><td><span class="ell">${r.type === "offline" ? esc(r.status === "pending" ? r.placeName || "Địa điểm mới" : locName(r.locationId)) : "Online"}</span></td><td>${hm(new Date(r.inAt))}</td><td>${r.outAt ? hm(new Date(r.outAt)) : "—"}</td><td>${fmtDur((r.outAt || Date.now()) - r.inAt)}</td><td>${recFlags(r)}</td></tr>`).join("")}</table></div></div>` : ""}
   <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Yêu cầu xin phép</h3><button class="btn ghost xs" id="rq2">+ Tạo yêu cầu</button></div>
-    ${myReqs.length ? `<div class="scroll" style="margin-top:8px"><table class="t"><tr><th>Loại</th><th>Ngày</th><th>Trạng thái</th><th>Lý do</th><th></th></tr>${myReqs.map(r => `<tr><td>${REQ[r.type]}</td><td>${fmtDate(r.date)}${r.dateTo && r.dateTo !== r.date ? " → " + fmtDate(r.dateTo) : ""}${r.time ? " · " + esc(r.time) : ""}</td><td>${reqChip(r)}</td><td><span class="ell" title="${esc(r.reason || "")}${r.reviewNote ? " · QL: " + esc(r.reviewNote) : ""}">${esc(r.reason || "")}${r.reviewNote ? ` · QL: ${esc(r.reviewNote)}` : ""}</span></td><td>${r.status === "pending" ? `<button class="btn ghost xs" data-cancel="${r.id}">Huỷ</button>` : ""}</td></tr>`).join("")}</table></div>` : `<p class="muted small" style="margin:8px 0 0">Chưa có yêu cầu nào.</p>`}
+    ${myReqs.length ? `<div class="scroll" style="margin-top:8px"><table class="t"><tr><th>Loại</th><th>Ngày</th><th>Trạng thái</th><th>Lý do</th><th></th></tr>${myReqs.map(r => `<tr><td>${REQ[r.type]}${shiftTxt(r)}</td><td>${fmtDate(r.date)}${r.dateTo && r.dateTo !== r.date ? " → " + fmtDate(r.dateTo) : ""}${r.time ? " · " + esc(r.time) : ""}</td><td>${reqChip(r)}</td><td><span class="ell" title="${esc(r.reason || "")}${r.reviewNote ? " · QL: " + esc(r.reviewNote) : ""}">${esc(r.reason || "")}${r.reviewNote ? ` · QL: ${esc(r.reviewNote)}` : ""}</span></td><td>${r.status === "pending" ? `<button class="btn ghost xs" data-cancel="${r.id}">Huỷ</button>` : ""}</td></tr>`).join("")}</table></div>` : `<p class="muted small" style="margin:8px 0 0">Chưa có yêu cầu nào.</p>`}
   </div>
   <div class="card"><h3>Lịch sử chấm công</h3>
     ${hist.length ? `<div class="scroll"><table class="t"><tr><th>Ngày</th><th>Loại</th><th>Địa điểm</th><th>Vào</th><th>Ra</th><th>Thời gian</th><th></th><th>Ghi chú</th></tr>${hist.map(r => `<tr><td>${fmtDate(r.date)}</td><td>${typeChip(r)}</td><td><span class="ell">${r.type === "offline" ? esc(r.status === "pending" || r.placeName ? r.placeName || "Địa điểm mới" : locName(r.locationId)) : "—"}</span></td><td>${hm(new Date(r.inAt))}</td><td>${r.outAt ? hm(new Date(r.outAt)) : "—"}</td><td>${r.outAt ? fmtDur(r.outAt - r.inAt) : "—"}</td><td>${recFlags(r)}</td><td><span class="ell">${esc(r.report?.did || "")}</span></td></tr>`).join("")}</table></div>` : `<p class="muted small">Chưa có dữ liệu.</p>`}
@@ -1100,20 +1103,22 @@ function openRequestModal(pre = {}) {
     <p class="small muted" style="margin-top:0">Gửi trước buổi làm để được tính có phép. Quản lý duyệt trên app, kết quả lưu vào lịch sử.</p>
     <label class="f">Loại</label><select class="i" id="rt">${Object.entries(REQ).map(([k, n]) => `<option value="${k}" ${pre.type === k ? "selected" : ""}>${n}</option>`).join("")}</select>
     <div class="grid2"><div><label class="f">Ngày</label><input class="i" type="date" id="rd" value="${pre.date || today()}"></div>
+      <div id="rsh"><label class="f">Buổi nghỉ</label><select class="i" id="rshift"><option value="all">Cả ngày</option>${SHIFTS.map(x => `<option value="${x.id}" ${pre.shift === x.id ? "selected" : ""}>Buổi ${x.name.toLowerCase()} (${x.time})</option>`).join("")}</select></div>
       <div id="rto"><label class="f">Đến ngày (nghỉ nhiều ngày)</label><input class="i" type="date" id="rd2"></div>
       <div id="rtm" class="hide"><label class="f" id="rtml">Giờ dự kiến</label><input class="i" type="time" id="rtime"></div></div>
     <label class="f">Lý do *</label><textarea class="i" id="rr" placeholder="VD: Trùng lịch thi giữa kỳ"></textarea>
     <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" id="x">Huỷ</button><button class="btn" id="ok">Gửi yêu cầu</button></div>`);
-  const sync = () => { const t = $("#rt", m).value; $("#rto", m).style.display = t === "leave" ? "" : "none"; $("#rtm", m).style.display = (t === "late" || t === "early") ? "" : "none"; $("#rtml", m).textContent = t === "late" ? "Dự kiến đến lúc" : "Xin về lúc"; };
-  $("#rt", m).onchange = sync; sync();
+  const sync = () => { const t = $("#rt", m).value, sh = $("#rshift", m).value; $("#rsh", m).style.display = t === "leave" ? "" : "none"; $("#rto", m).style.display = t === "leave" && sh === "all" ? "" : "none"; $("#rtm", m).style.display = (t === "late" || t === "early") ? "" : "none"; $("#rtml", m).textContent = t === "late" ? "Dự kiến đến lúc" : "Xin về lúc"; };
+  $("#rt", m).onchange = sync; $("#rshift", m).onchange = sync; sync();
   $("#x", m).onclick = () => m.remove();
   $("#ok", m).onclick = async () => {
     const type = $("#rt", m).value, date = $("#rd", m).value, reason = $("#rr", m).value.trim();
     if (!date || !reason) return toast("Chọn ngày và ghi lý do giúp mình.");
-    const dateTo = type === "leave" && $("#rd2", m).value >= date ? $("#rd2", m).value : date;
+    const shift = type === "leave" ? $("#rshift", m).value : "";
+    const dateTo = type === "leave" && shift === "all" && $("#rd2", m).value >= date ? $("#rd2", m).value : date;
     const ses = daySessions(date).filter(s => s.required);
     const lateSubmit = !!ses.length && date === today() && minOf(new Date()) > toMin(ses[0].start);
-    await store.add("requests", { uid: S.me.uid, type, date, dateTo, time: $("#rtime", m).value || "", reason, status: "pending", lateSubmit, createdAt: Date.now() });
+    await store.add("requests", { uid: S.me.uid, type, date, dateTo, ...(shift ? { shift } : {}), time: $("#rtime", m).value || "", reason, status: "pending", lateSubmit, createdAt: Date.now() });
     m.remove(); toast("Đã gửi yêu cầu, chờ quản lý duyệt."); render();
   };
 }
@@ -1395,7 +1400,7 @@ async function viewPlan(v) {
   const dayStr = dw => ymd(addDays(wk, (dw + 6) % 7));
   const reqShift = (dw, sh) => daySessions(dayStr(dw)).some(s => s.required && shiftOf(s.start) === sh);
   const evShift = (dw, sh) => daySessions(dayStr(dw)).find(s => !s.required && shiftOf(s.start) === sh);
-  const leaveOn = dw => reqs.find(r => r.type === "leave" && r.status !== "rejected" && r.date <= dayStr(dw) && (r.dateTo || r.date) >= dayStr(dw));
+  const leaveOn = (dw, sh) => reqs.find(r => r.type === "leave" && r.status !== "rejected" && r.date <= dayStr(dw) && (r.dateTo || r.date) >= dayStr(dw) && (!sh || leaveCovers(r, sh)));
   const days = sch?.days ? structuredClone(sch.days) : {};
   WEEK_ORDER.forEach(dw => { days[dw] ||= {}; SHIFTS.forEach(sh => { if (isMeet(dw, sh.id)) { days[dw][sh.id] = "meet"; return; } if (days[dw][sh.id]) return; days[dw][sh.id] = reqShift(dw, sh.id) ? "offline" : slots.some(s => s.dow === dw && s.shift === sh.id) ? "busy" : "free"; }); });
   const label = { free: "Rảnh", online: "Online", offline: "Offline", busy: "Bận/Học", meet: "Họp team" };
@@ -1407,7 +1412,7 @@ async function viewPlan(v) {
   const wkLabel = `${pad(wk.getDate())}/${pad(wk.getMonth() + 1)} – ${pad(addDays(wk, 6).getDate())}/${pad(addDays(wk, 6).getMonth() + 1)}`;
   const weekReqs = reqs.filter(r => r.date <= ymd(addDays(wk, 6)) && (r.dateTo || r.date) >= wkStr);
   const cellHtml = (dw, sh) => {
-    const val = days[dw][sh.id], lv = leaveOn(dw), ev = evShift(dw, sh.id), meet = isMeet(dw, sh.id);
+    const val = days[dw][sh.id], lv = leaveOn(dw, sh.id), ev = evShift(dw, sh.id), meet = isMeet(dw, sh.id);
     if (meet) return `<div class="cell st-meet meet locked" data-dw="${dw}" data-sh="${sh.id}" title="Lịch cố định, không cần đăng ký"><span class="lb">Họp team</span><span class="mt">${esc(mt.time)}</span></div>`;
     return `<div class="cell st-${lv && val !== "busy" ? "leave" : val} ${meet ? "meet" : ""} ${locked ? "locked" : ""}" data-dw="${dw}" data-sh="${sh.id}" title="${ev ? esc(ev.title) : ""}">${reqShift(dw, sh.id) ? `<span class="req">●</span>` : ev ? `<span class="req" style="color:var(--green)">●</span>` : ""}<span class="lb">${lv && val !== "busy" ? "Nghỉ" : val === "free" ? "" : label[val]}</span>${meet ? `<span class="mt">Họp ${esc(mt.time)}</span>` : ""}</div>`;
   };
@@ -1430,7 +1435,7 @@ async function viewPlan(v) {
     <label class="f">Ghi chú cho quản lý (bắt buộc nếu vắng buổi offline hoặc chưa đủ số buổi)</label>
     <input class="i" id="note" value="${esc(sch?.note || "")}" ${locked ? "disabled" : ""} placeholder="VD: T5 thi giữa kỳ, đã gửi yêu cầu xin làm online">
     <div class="row" style="margin-top:12px;justify-content:space-between"><button class="btn ghost sm" id="rq">Xin nghỉ / đi muộn / về sớm</button><button class="btn" id="save" ${locked ? "disabled" : ""}>${sch?.submittedAt ? "Cập nhật lịch" : "Gửi lịch tuần"}</button></div>
-    ${weekReqs.length ? `<div style="margin-top:12px">${weekReqs.map(r => `<div class="small" style="padding:4px 0">${reqChip(r)} ${REQ[r.type]} · ${fmtDate(r.date)}${r.time ? " " + esc(r.time) : ""} · ${esc(r.reason)}</div>`).join("")}</div>` : ""}
+    ${weekReqs.length ? `<div style="margin-top:12px">${weekReqs.map(r => `<div class="small" style="padding:4px 0">${reqChip(r)} ${REQ[r.type]}${shiftTxt(r)} · ${fmtDate(r.date)}${r.time ? " " + esc(r.time) : ""} · ${esc(r.reason)}</div>`).join("")}</div>` : ""}
   </div>
   <div class="card">
     <h2>Lịch học cố định</h2>
@@ -1469,7 +1474,7 @@ async function viewPlan(v) {
   function refreshGrid() { updQuota(); $("#grid").querySelectorAll(".cell").forEach(c => { const val = days[+c.dataset.dw][c.dataset.sh]; c.className = c.className.replace(/st-\w+/, "st-" + val); c.querySelector(".lb").textContent = val === "free" ? "" : label[val]; }); }
   $("#save").onclick = async () => {
     const note = $("#note").value.trim();
-    const missing = WEEK_ORDER.filter(dw => SHIFTS.some(sh => reqShift(dw, sh.id) && days[dw][sh.id] !== "offline") && !leaveOn(dw));
+    const missing = WEEK_ORDER.filter(dw => SHIFTS.some(sh => reqShift(dw, sh.id) && days[dw][sh.id] !== "offline" && !leaveOn(dw, sh.id)));
     const q = quotaCount();
     if ((q.off < q.needOff || q.on < q.needOn) && !note) return toast(`Tuần này cần tối thiểu ${q.needOff} buổi offline và ${q.needOn} buổi online (T2–T6). Bạn đang có ${q.off} offline, ${q.on} online. Ghi lý do ở ô ghi chú nếu tuần này không đủ.`);
     if (missing.length && !note) return toast(`Bạn đang vắng ${missing.map(d => "buổi offline " + DOW[d]).join(", ")}. Ghi lý do ở ô ghi chú và gửi yêu cầu xin phép nhé.`);
@@ -1974,7 +1979,7 @@ async function viewLive(v) {
     ${rows.map(r => `<tr class="click" data-p="${r.u.id}"><td><div class="row" style="gap:8px;flex-wrap:nowrap">${avHtml(r.u.id)}<div>${nameCell(r.u)}</div></div></td>
       <td>${r.st === "working" ? `<span class="chip ok">${r.open.type === "offline" ? "Offline · " + esc(locName(r.open.locationId)) : "Online"}</span>` : r.st === "done" ? `<span class="chip grey">Đã về</span>` : `<span class="chip ${ses.some(s => s.required) && r.u.role === "intern" ? "bad" : "grey"}">Chưa check-in</span>`} ${r.late ? `<span class="chip warn">Muộn</span>` : ""}${r.dupe ? ` <span class="chip bad" title="Cùng điện thoại với tài khoản khác hôm nay">⚠ Trùng máy</span>` : ""}</td>
       <td>${r.rs[0] ? hm(new Date(r.rs[0].inAt)) : "—"}</td><td>${r.rs.length ? fmtDur(r.worked) : "—"}</td>
-      <td class="small">${r.rq.filter(x => x.date <= t).map(x => `${reqChip(x)} ${REQ[x.type]}`).join("<br>")}</td>
+      <td class="small">${r.rq.filter(x => x.date <= t).map(x => `${reqChip(x)} ${REQ[x.type]}${shiftTxt(x)}`).join("<br>")}</td>
       <td class="small">${esc(r.rs.map(x => x.report?.did || "").filter(Boolean).join(" · "))}</td></tr>`).join("")}
     </table></div></div>`;
   $("#rf", v).onclick = () => render();
@@ -1986,8 +1991,8 @@ async function viewTeam(v) {
   const [schs, busyAll, reqs] = await Promise.all([store.list("schedules", [["week", "==", wkStr]]), store.list("busy"), store.list("requests", [["date", "<=", ymd(addDays(wk, 6))]]).catch(() => [])]);
   const ms = interns(), map = Object.fromEntries(schs.map(s => [s.uid, s]));
   const dayStr = dw => ymd(addDays(wk, (dw + 6) % 7));
-  const leave = (u, dw) => reqs.find(r => r.uid === u.id && r.type === "leave" && r.status === "approved" && r.date <= dayStr(dw) && (r.dateTo || r.date) >= dayStr(dw));
-  const valOf = (u, dw, sh) => { if (leave(u, dw)) return "leave"; if (isMeet(dw, sh)) return "meet"; const s = map[u.id]; if (s?.days?.[dw]?.[sh]) return s.days[dw][sh]; return busyAll.find(x => x.id === u.id)?.slots?.some(x => x.dow === dw && x.shift === sh) ? "busy" : "free"; };
+  const leave = (u, dw, sh) => reqs.find(r => r.uid === u.id && r.type === "leave" && r.status === "approved" && r.date <= dayStr(dw) && (r.dateTo || r.date) >= dayStr(dw) && (!sh || leaveCovers(r, sh)));
+  const valOf = (u, dw, sh) => { if (leave(u, dw, sh)) return "leave"; if (isMeet(dw, sh)) return "meet"; const s = map[u.id]; if (s?.days?.[dw]?.[sh]) return s.days[dw][sh]; return busyAll.find(x => x.id === u.id)?.slots?.some(x => x.dow === dw && x.shift === sh) ? "busy" : "free"; };
   const cls = { online: "on", offline: "off", busy: "busy", free: "free", leave: "leave", meet: "meet" }, txt = { online: "ON", offline: "OFF", busy: "Bận", free: "·", leave: "Nghỉ", meet: "Họp" };
   const notSent = ms.filter(u => !map[u.id]);
   const sum = k => WEEK_ORDER.map(dw => SHIFTS.map(sh => `<td class="c ${isMeet(dw, sh.id) ? "meetc" : ""}">${ms.filter(u => k.includes(valOf(u, dw, sh.id))).length || ""}</td>`).join("")).join("");
@@ -2068,7 +2073,7 @@ async function viewProfile(v, uid) {
     <p class="small muted">30 ngày gần nhất</p>
     <div class="statrow"><div class="stat"><b>${st.pct ?? "—"}${st.pct != null ? "%" : ""}</b><span class="small muted">Chuyên cần ${st.attended + st.excused}/${st.required}</span></div><div class="stat"><b>${st.lateAll}</b><span class="small muted">Đi muộn (${st.lateNoPermit} không phép)</span></div><div class="stat"><b>${st.absent}</b><span class="small muted">Vắng không phép</span></div><div class="stat"><b>${st.tasksLate}</b><span class="small muted">Task trễ hạn</span></div></div></div>
   <div class="card"><h3>Task đang mở (${openT.length})</h3>${openT.length ? `<div class="scroll"><table class="t"><tr><th>Task</th><th>Dự án</th><th>Hạn</th><th>Trạng thái</th></tr>${openT.map(k => `<tr><td>${esc(k.title)}</td><td class="small">${esc(projName(k.projectId))}</td><td class="small" style="${isLate(k) ? "color:var(--bad);font-weight:700" : ""}">${k.due ? fmtDate(k.due) : "—"}${isLate(k) ? " · trễ" : ""}</td><td>${TSTATUS.find(s => s[0] === k.status)?.[1] || ""}</td></tr>`).join("")}</table></div>` : `<p class="muted small">Không có.</p>`}</div>
-  <div class="card"><h3>Yêu cầu xin phép</h3>${reqs.length ? `<div class="scroll"><table class="t"><tr><th>Loại</th><th>Ngày</th><th>Lý do</th><th>Gửi lúc</th><th>Trạng thái</th></tr>${reqs.sort((a, b) => b.createdAt - a.createdAt).map(r => `<tr><td>${REQ[r.type]}</td><td class="small">${fmtDate(r.date)}${r.time ? " " + esc(r.time) : ""}</td><td class="small">${esc(r.reason)}</td><td class="small">${fmtDate(ymd(new Date(r.createdAt)))} ${hm(new Date(r.createdAt))}${r.lateSubmit ? ` <span class="chip warn">sát giờ</span>` : ""}</td><td>${reqChip(r)}</td></tr>`).join("")}</table></div>` : `<p class="muted small">Chưa có.</p>`}</div>
+  <div class="card"><h3>Yêu cầu xin phép</h3>${reqs.length ? `<div class="scroll"><table class="t"><tr><th>Loại</th><th>Ngày</th><th>Lý do</th><th>Gửi lúc</th><th>Trạng thái</th></tr>${reqs.sort((a, b) => b.createdAt - a.createdAt).map(r => `<tr><td>${REQ[r.type]}${shiftTxt(r)}</td><td class="small">${fmtDate(r.date)}${r.time ? " " + esc(r.time) : ""}</td><td class="small">${esc(r.reason)}</td><td class="small">${fmtDate(ymd(new Date(r.createdAt)))} ${hm(new Date(r.createdAt))}${r.lateSubmit ? ` <span class="chip warn">sát giờ</span>` : ""}</td><td>${reqChip(r)}</td></tr>`).join("")}</table></div>` : `<p class="muted small">Chưa có.</p>`}</div>
   <div class="card"><h3>Lịch sử chấm công</h3>${recs.length ? `<div class="scroll"><table class="t"><tr><th>Ngày</th><th>Loại</th><th>Địa điểm</th><th>Vào</th><th>Ra</th><th>Thời gian</th><th>Ghi chú</th></tr>${recs.sort((a, b) => b.inAt - a.inAt).slice(0, 60).map(r => `<tr><td>${fmtDate(r.date)}</td><td>${typeChip(r)}</td><td class="small">${r.type === "offline" ? esc(locName(r.locationId)) : "—"}</td><td>${hm(new Date(r.inAt))}</td><td>${r.outAt ? hm(new Date(r.outAt)) : "—"}</td><td>${r.outAt ? fmtDur(r.outAt - r.inAt) : "—"}</td><td class="small">${recFlags(r)} ${esc(r.report?.did || "")}</td></tr>`).join("")}</table></div>` : `<p class="muted small">Chưa có.</p>`}</div>`;
   $("#back", v).onclick = () => { S.mgrUid = null; render(); };
   $("#ev", v)?.addEventListener("click", () => { S.tab = "eval"; S.evalUid = uid; S.mgrUid = null; render(); });
@@ -2086,14 +2091,14 @@ async function viewApprove(v) {
       <div class="row" style="margin-top:6px"><button class="btn green xs" data-aok="${r.id}">Duyệt</button><button class="btn ghost xs" data-asave="${r.id}">Duyệt & lưu thành địa điểm</button><button class="btn ghost xs" data-ano="${r.id}" style="color:var(--bad)">Không duyệt</button></div></div>`).join("")}</div>` : ""}
   <div class="card"><h2>Yêu cầu xin phép</h2>
     ${reqs.length ? reqs.sort((a, b) => a.date.localeCompare(b.date)).map(r => `<div style="padding:10px 0;border-bottom:1px solid var(--line)">
-      <div class="row"><b>${esc(userName(r.uid))}</b><span class="chip">${REQ[r.type]}</span><span class="small muted">${fmtDate(r.date)}${r.dateTo && r.dateTo !== r.date ? " → " + fmtDate(r.dateTo) : ""}${r.time ? " · " + esc(r.time) : ""}</span>${r.lateSubmit ? `<span class="chip warn">Gửi sát giờ</span>` : ""}</div>
+      <div class="row"><b>${esc(userName(r.uid))}</b><span class="chip">${REQ[r.type]}${shiftTxt(r)}</span><span class="small muted">${fmtDate(r.date)}${r.dateTo && r.dateTo !== r.date ? " → " + fmtDate(r.dateTo) : ""}${r.time ? " · " + esc(r.time) : ""}</span>${r.lateSubmit ? `<span class="chip warn">Gửi sát giờ</span>` : ""}</div>
       <div class="small" style="margin:4px 0">${esc(r.reason)}</div>
       <div class="row"><input class="i" data-note="${r.id}" placeholder="Ghi chú (tuỳ chọn)" style="flex:1;min-width:160px"><button class="btn green sm" data-ok="${r.id}">Duyệt</button><button class="btn ghost sm" data-no="${r.id}">Không duyệt</button></div></div>`).join("") : `<p class="muted small">Không có yêu cầu chờ duyệt.</p>`}</div>
   <div class="card"><h2>Mục tiêu MSC chờ duyệt</h2>
     ${goals.length ? goals.map(g => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><span class="lv ${g.level}">${SLOTS.find(s => s.id === g.slot)?.name}</span><div style="flex:1;min-width:200px"><b>${esc(g.title)}</b><div class="small muted">${esc(userName(g.uid))} · ${esc(g.target)}</div></div><button class="btn sm" data-g="${g.uid}|${g.cycleId}">Mở để duyệt</button></div>`).join("") : `<p class="muted small">Không có mục tiêu chờ duyệt.</p>`}</div>
   ${pend.length ? `<div class="card"><h2>Email đăng nhập nhưng chưa được mời</h2>${pend.map(u => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="flex:1"><b>${esc(u.name)}</b><div class="small muted">${esc(u.email)}</div></div>${isAdmin() ? `<button class="btn sm" data-acc="${u.id}">Thêm vào team</button><button class="btn ghost sm" data-rej="${u.id}">Chặn</button>` : `<span class="small muted">Quản trị xử lý</span>`}</div>`).join("")}</div>` : ""}`;
   const done = async () => { await loadShared(); render(); };
-  v.querySelectorAll("[data-ok],[data-no]").forEach(b => b.onclick = async () => { const id = b.dataset.ok || b.dataset.no; const rq0 = await store.get("requests", id); if (rq0) notify(rq0.uid, "request", `${b.dataset.ok ? "✅" : "❌"} Yêu cầu ${REQ[rq0.type] || ""} ngày ${fmtDate(rq0.date)} ${b.dataset.ok ? "đã được duyệt" : "không được duyệt"}`, "home", id); await store.set("requests", id, { status: b.dataset.ok ? "approved" : "rejected", reviewNote: v.querySelector(`[data-note="${id}"]`).value.trim(), reviewedBy: S.me.uid, reviewedAt: Date.now() }, true); toast(b.dataset.ok ? "Đã duyệt." : "Đã từ chối."); done(); });
+  v.querySelectorAll("[data-ok],[data-no]").forEach(b => b.onclick = async () => { const id = b.dataset.ok || b.dataset.no; const rq0 = await store.get("requests", id); if (rq0) notify(rq0.uid, "request", `${b.dataset.ok ? "✅" : "❌"} Yêu cầu ${REQ[rq0.type] || ""}${shiftTxt(rq0)} ngày ${fmtDate(rq0.date)} ${b.dataset.ok ? "đã được duyệt" : "không được duyệt"}`, "home", id); await store.set("requests", id, { status: b.dataset.ok ? "approved" : "rejected", reviewNote: v.querySelector(`[data-note="${id}"]`).value.trim(), reviewedBy: S.me.uid, reviewedAt: Date.now() }, true); toast(b.dataset.ok ? "Đã duyệt." : "Đã từ chối."); done(); });
   v.querySelectorAll("[data-aok],[data-ano]").forEach(b => b.onclick = async () => { const id = b.dataset.aok || b.dataset.ano; await store.set("attendance", id, { status: b.dataset.aok ? "ok" : "rejected", reviewedBy: S.me.uid, reviewedAt: Date.now() }, true); toast(b.dataset.aok ? "Đã duyệt check-in." : "Đã từ chối check-in."); done(); });
   v.querySelectorAll("[data-asave]").forEach(b => b.onclick = async () => {
     const r = atts.find(x => x.id === b.dataset.asave); if (!r?.gps) return;
