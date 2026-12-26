@@ -102,7 +102,7 @@ nav.tabs button.on{background:var(--soft);color:var(--blue)}
 .tcard:hover{border-color:#b8cbf5}
 .tcard .tt{font-weight:600;font-size:14px;margin-bottom:6px}
 .tcard.late{border-left:4px solid var(--bad)}
-.avs{display:inline-flex}.avs .av{margin-left:-6px;border:2px solid #fff}.avs .av:first-child{margin-left:0}
+.avs{display:inline-flex;align-items:center}.avs .av,.avs .avimg{margin-left:-8px;border:2px solid #fff;box-sizing:content-box}.avs .av:first-child,.avs .avimg:first-child{margin-left:0}.avs .avn{margin-left:6px;font-size:11.5px;font-weight:700;color:var(--muted);white-space:nowrap}
 .av{width:28px;height:28px;border-radius:50%;background:var(--soft);color:var(--blue);display:inline-grid;place-items:center;font-weight:800;font-size:11px;flex:none}
 .prog{height:8px;background:#eef0f4;border-radius:99px;overflow:hidden}.prog i{display:block;height:100%;background:var(--green)}
 .pcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;cursor:pointer;min-width:200px}
@@ -247,7 +247,7 @@ const M1_ITEMS = [
   { id: "update", text: "Cập nhật tiến độ task, báo cáo đầy đủ" }
 ];
 const DEFAULT_SETTINGS = {
-  offlineDays: [2, 4], offlineStart: "13:30", offlineEnd: "17:30", defaultLocationId: "",
+  offlineDays: [2, 4], offlinePick: 0, offlineStart: "13:30", offlineEnd: "17:30", defaultLocationId: "",
   lateMinutes: 15, earlyCheckinMinutes: 30, regDeadlineHour: 20, minOffline: 2, minOnline: 3, allowNewPlace: false,
   meeting: { dow: 1, time: "22:00", name: "Họp team tuần" },
   m1Items: M1_ITEMS, m1PassRate: 80, kudosC1Stars: 10
@@ -296,6 +296,7 @@ function toast(msg) { document.querySelectorAll(".toast").forEach(x => x.remove(
 function modal(html) { const m = document.createElement("div"); m.className = "modal"; m.innerHTML = `<div class="box">${html}</div>`; m.addEventListener("click", e => { if (e.target === m) m.remove(); }); document.body.appendChild(m); return m; }
 const confirmBox = msg => { try { return window.confirm(msg); } catch { return true; } };
 const safeLS = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { } } };
+const avStack = ids => { ids = ids || []; return `<span class="avs" title="${esc(ids.map(userName).join(", "))}">${ids.map(id => avHtml(id)).join("")}${ids.length > 1 ? `<span class="avn">${ids.length} người</span>` : ""}</span>`; };
 const avHtml = (uid, size) => { const u = S.users.find(x => x.id === uid) || (uid === S.me?.uid ? S.profile : null); const st = size ? `width:${size}px;height:${size}px;font-size:${Math.round(size / 2.6)}px` : ""; return u?.photo ? `<img class="avimg" src="${esc(u.photo)}" alt="" title="${esc(userName(uid))}" style="${st}">` : `<span class="av" title="${esc(userName(uid))}" style="${st}">${esc(initials(userName(uid)))}</span>`; };
 const csvOf = rows => rows.map(r => r.map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
 function copyText(t) { (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => toast("Đã sao chép. Dán vào Google Sheets."), () => modal(`<h3>Sao chép thủ công</h3><textarea class="i" style="min-height:240px">${esc(t)}</textarea>`)); }
@@ -608,10 +609,14 @@ function daySessions(ds) {
   const ov = S.sessions.filter(x => x.date === ds);
   const o = ov.find(x => x.kind === "override");
   if (st.offlineDays.includes(d.getDay()) && !(o && o.cancelled))
-    list.push({ id: "def_" + ds, date: ds, kind: "default", title: "Buổi offline cố định", locationId: o?.locationId || st.defaultLocationId, start: o?.start || st.offlineStart, end: o?.end || st.offlineEnd, required: true, note: o?.note || "" });
+    list.push({ id: "def_" + ds, date: ds, kind: "default", title: "Buổi offline cố định", locationId: o?.locationId || st.defaultLocationId, start: o?.start || st.offlineStart, end: o?.end || st.offlineEnd, required: true, pick: offPick() > 0, note: o?.note || "" });
   ov.filter(x => x.kind === "extra" && !x.cancelled).forEach(x => list.push({ ...x, required: !!x.required }));
   return list.sort((a, b) => toMin(a.start) - toMin(b.start));
 }
+// Chế độ chọn buổi: có N ngày offline cố định, intern chỉ cần đi offlinePick buổi (VD chọn 2/3) và đăng ký trong lịch tuần
+const offPick = () => { const st = S.settings || {}, n = +st.offlinePick || 0; return n > 0 && (st.offlineDays || []).length > n ? n : 0; };
+// Buổi s có bắt buộc với người có lịch tuần sc không. Buổi cố định ở chế độ chọn: chỉ bắt buộc khi đã đăng ký Offline; chưa gửi lịch tuần thì tính là bắt buộc
+const reqFor = (s, sc) => !!s.required && (!s.pick || !sc || sc.days?.[parseYmd(s.date).getDay()]?.[shiftOf(s.start)] === "offline");
 const requiredOn = ds => daySessions(ds).some(s => s.required);
 // Xin nghỉ theo buổi: r.shift = "s" | "c" | "t"; không có hoặc "all" = cả ngày
 const leaveCovers = (r, sh) => !r.shift || r.shift === "all" || r.shift === sh;
@@ -625,7 +630,7 @@ function personStats(uid, from, to, { recs = [], reqs = [], tasks = [], scheds =
   const o = { required: 0, attended: 0, excused: 0, absent: 0, lateAll: 0, lateNoPermit: 0, earlyNoPermit: 0, onlineDays: 0, hours: 0, missingOut: 0, tasksDue: 0, tasksLate: 0, weeks: 0, weeksOnTime: 0 };
   const mine = recs.filter(r => r.uid === uid && r.date >= from && r.date <= to && r.status !== "pending" && r.status !== "rejected");
   for (let d = parseYmd(from); ymd(d) <= end; d = addDays(d, 1)) {
-    const ds = ymd(d), ses = daySessions(ds).filter(s => s.required);
+    const ds = ymd(d), sc = scheds.find(s => s.uid === uid && s.week === ymd(mondayOf(d))), ses = daySessions(ds).filter(s => reqFor(s, sc));
     if (!ses.length) continue;
     if (ds === t && nowMin < toMin(ses[0].start)) continue;
     o.required++;
@@ -942,7 +947,7 @@ function getPosition() {
 /* ================= CHẤM CÔNG ================= */
 async function viewHome(v) {
   const t = today(), now = new Date(), nm = minOf(now);
-  const [recs, reqs] = await Promise.all([store.list("attendance", [["uid", "==", S.me.uid]]), store.list("requests", [["uid", "==", S.me.uid]])]);
+  const [recs, reqs, mySc] = await Promise.all([store.list("attendance", [["uid", "==", S.me.uid]]), store.list("requests", [["uid", "==", S.me.uid]]), offPick() ? store.get("schedules", `${ymd(mondayOf(now))}_${S.me.uid}`).catch(() => null) : null]);
   const todayRecs = recs.filter(r => r.date === t).sort((a, b) => a.inAt - b.inAt);
   const open = todayRecs.find(r => !r.outAt);
   const ses = daySessions(t);
@@ -950,7 +955,7 @@ async function viewHome(v) {
   const todayReqs = reqs.filter(r => r.status !== "rejected" && r.date <= t && (r.dateTo || r.date) >= t);
   const hist = recs.filter(r => r.date !== t).sort((a, b) => b.inAt - a.inAt).slice(0, 15);
   const myReqs = reqs.sort((a, b) => b.createdAt - a.createdAt).slice(0, 12);
-  const needPermit = isInternMe() && ses.some(x => x.required) && !approvedReq(reqs, S.me.uid, t, "online") && !approvedReq(reqs, S.me.uid, t, "leave");
+  const needPermit = isInternMe() && ses.some(x => reqFor(x, mySc)) && !approvedReq(reqs, S.me.uid, t, "online") && !approvedReq(reqs, S.me.uid, t, "leave");
   const openLbl = r => r.type === "offline" ? `Đang làm offline · ${r.status === "pending" ? esc(r.placeName || "địa điểm mới") : esc(locName(r.locationId))}` : "Đang làm online";
   v.innerHTML = `
   <div class="card hero">
@@ -1198,7 +1203,7 @@ function viewGuide(v) {
     <li><b>Online</b>: ghi 1 dòng hôm nay làm gì (vướng gì, deadline nếu có).</li>
     <li><b>Mỗi điện thoại chỉ check-in cho 1 tài khoản mỗi ngày.</b> Không check-in hộ bằng máy của mình; app sẽ chặn và quản lý thấy cảnh báo.</li>
     <li>Ra về hoặc nghỉ giữa giờ thì bấm <b>Check-out</b>. Quên check-out sẽ bị ghi "Thiếu check-out".</li>
-    <li>Buổi offline bắt buộc (chiều T3, T5) mà check-in muộn quá ${S.settings.lateMinutes} phút sẽ tính đi muộn.</li></ul>`)}
+    <li>Buổi offline bắt buộc (chiều ${S.settings.offlineDays.slice().sort((x, y) => ((x + 6) % 7) - ((y + 6) % 7)).map(d => DOW[d]).join(", ")}${offPick() ? `, mỗi tuần chọn ${offPick()} buổi trong lịch tuần` : ""}) mà check-in muộn quá ${S.settings.lateMinutes} phút sẽ tính đi muộn.</li></ul>`)}
   ${sec("permit", "3. Xin nghỉ, đi muộn, về sớm", `<ul>
     <li>Bấm <b>Xin nghỉ / muộn / về sớm</b> ở tab Chấm công hoặc Lịch. Chọn loại, ngày, giờ (nếu có), ghi lý do.</li>
     <li>Gửi <b>trước</b> buổi làm. Yêu cầu gửi sát giờ vẫn được nhận nhưng quản lý sẽ thấy nhãn "Gửi sát giờ".</li>
@@ -1207,7 +1212,7 @@ function viewGuide(v) {
   ${sec("plan", "4. Đăng ký lịch tuần (Intern)", `<ul>
     <li>Đăng ký lịch tuần sau trước <b>${pad(S.settings.regDeadlineHour)}:00 Chủ nhật</b>. Quá hạn sẽ bị khoá.</li>
     <li>Mỗi tuần từ thứ 2 đến thứ 6 cần tối thiểu <b>${S.settings.minOffline ?? 2} buổi offline</b> và <b>${S.settings.minOnline ?? 3} buổi online</b>. Thứ 7, Chủ nhật tuỳ chọn, dùng để trao đổi việc hoặc chạy deadline. Không đủ số buổi thì ghi lý do ở ô ghi chú.</li>
-    <li>Chạm vào từng ô để chọn Online, Offline, Bận/Học hoặc Rảnh. Ô có chấm đỏ là buổi offline bắt buộc.</li>
+    <li>Chạm vào từng ô để chọn Online, Offline, Bận/Học hoặc Rảnh. Ô có chấm đỏ là buổi offline bắt buộc${offPick() ? `; chấm mờ là buổi offline cố định để bạn chọn ${offPick()} buổi mỗi tuần` : ""}.</li>
     <li>Ô tối thứ 2 là <b>họp team ${esc(S.settings.meeting?.time || "22:00")}</b>, cố định, không cần đăng ký.</li>
     <li>Khai <b>lịch học cố định</b> một lần, các tuần sau app tự đánh dấu Bận. Có nút chép lịch tuần trước cho nhanh.</li></ul>`)}
   ${sec("task", "5. Task", `<ul>
@@ -1398,7 +1403,10 @@ async function viewPlan(v) {
   const slots = busy?.slots || [];
   const deadline = regDeadline(wk), locked = !isAdmin() && Date.now() > +deadline;
   const dayStr = dw => ymd(addDays(wk, (dw + 6) % 7));
-  const reqShift = (dw, sh) => daySessions(dayStr(dw)).some(s => s.required && shiftOf(s.start) === sh);
+  const reqShift = (dw, sh) => daySessions(dayStr(dw)).some(s => s.required && !s.pick && shiftOf(s.start) === sh);
+  const pickShift = (dw, sh) => daySessions(dayStr(dw)).some(s => s.required && s.pick && shiftOf(s.start) === sh);
+  const pickCount = () => WEEK_ORDER.reduce((n, dw) => n + SHIFTS.filter(sh => pickShift(dw, sh.id) && (days[dw]?.[sh.id] === "offline" || leaveOn(dw, sh.id))).length, 0);
+  const pickAvail = () => WEEK_ORDER.reduce((n, dw) => n + SHIFTS.filter(sh => pickShift(dw, sh.id)).length, 0);
   const evShift = (dw, sh) => daySessions(dayStr(dw)).find(s => !s.required && shiftOf(s.start) === sh);
   const leaveOn = (dw, sh) => reqs.find(r => r.type === "leave" && r.status !== "rejected" && r.date <= dayStr(dw) && (r.dateTo || r.date) >= dayStr(dw) && (!sh || leaveCovers(r, sh)));
   const days = sch?.days ? structuredClone(sch.days) : {};
@@ -1407,14 +1415,14 @@ async function viewPlan(v) {
   // Yêu cầu mỗi tuần (T2–T6): tối thiểu X buổi offline, Y buổi online. T7, CN tuỳ chọn.
   const quotaCount = () => { let off = 0, on = 0; [1, 2, 3, 4, 5].forEach(dw => SHIFTS.forEach(sh => { const x = days[dw]?.[sh.id]; if (x === "offline") off++; if (x === "online") on++; })); return { off, on, needOff: S.settings.minOffline ?? 2, needOn: S.settings.minOnline ?? 3 }; };
   const updQuota = () => { const el = document.getElementById("quota"); if (!el) return; const q = quotaCount();
-    el.innerHTML = `<span class="small muted">Yêu cầu T2–T6:</span><span class="chip ${q.off >= q.needOff ? "ok" : "warn"}">Offline ${q.off}/${q.needOff}</span><span class="chip ${q.on >= q.needOn ? "ok" : "warn"}">Online ${q.on}/${q.needOn}</span><span class="small muted">· T7, CN tuỳ chọn (trao đổi việc, chạy deadline)</span>`; };
+    el.innerHTML = `${offPick() && pickAvail() ? `<span class="small muted">Buổi offline cố định:</span><span class="chip ${pickCount() >= Math.min(offPick(), pickAvail()) ? "ok" : "warn"}">Đã chọn ${pickCount()}/${Math.min(offPick(), pickAvail())}</span>` : ""}<span class="small muted">Yêu cầu T2–T6:</span><span class="chip ${q.off >= q.needOff ? "ok" : "warn"}">Offline ${q.off}/${q.needOff}</span><span class="chip ${q.on >= q.needOn ? "ok" : "warn"}">Online ${q.on}/${q.needOn}</span><span class="small muted">· T7, CN tuỳ chọn (trao đổi việc, chạy deadline)</span>`; };
   const mt = S.settings.meeting;
   const wkLabel = `${pad(wk.getDate())}/${pad(wk.getMonth() + 1)} – ${pad(addDays(wk, 6).getDate())}/${pad(addDays(wk, 6).getMonth() + 1)}`;
   const weekReqs = reqs.filter(r => r.date <= ymd(addDays(wk, 6)) && (r.dateTo || r.date) >= wkStr);
   const cellHtml = (dw, sh) => {
     const val = days[dw][sh.id], lv = leaveOn(dw, sh.id), ev = evShift(dw, sh.id), meet = isMeet(dw, sh.id);
     if (meet) return `<div class="cell st-meet meet locked" data-dw="${dw}" data-sh="${sh.id}" title="Lịch cố định, không cần đăng ký"><span class="lb">Họp team</span><span class="mt">${esc(mt.time)}</span></div>`;
-    return `<div class="cell st-${lv && val !== "busy" ? "leave" : val} ${meet ? "meet" : ""} ${locked ? "locked" : ""}" data-dw="${dw}" data-sh="${sh.id}" title="${ev ? esc(ev.title) : ""}">${reqShift(dw, sh.id) ? `<span class="req">●</span>` : ev ? `<span class="req" style="color:var(--green)">●</span>` : ""}<span class="lb">${lv && val !== "busy" ? "Nghỉ" : val === "free" ? "" : label[val]}</span>${meet ? `<span class="mt">Họp ${esc(mt.time)}</span>` : ""}</div>`;
+    return `<div class="cell st-${lv && val !== "busy" ? "leave" : val} ${meet ? "meet" : ""} ${locked ? "locked" : ""}" data-dw="${dw}" data-sh="${sh.id}" title="${ev ? esc(ev.title) : ""}">${reqShift(dw, sh.id) ? `<span class="req">●</span>` : pickShift(dw, sh.id) ? `<span class="req" style="opacity:.55" title="Buổi offline cố định, chọn ${offPick()} trong các buổi có chấm">●</span>` : ev ? `<span class="req" style="color:var(--green)">●</span>` : ""}<span class="lb">${lv && val !== "busy" ? "Nghỉ" : val === "free" ? "" : label[val]}</span>${meet ? `<span class="mt">Họp ${esc(mt.time)}</span>` : ""}</div>`;
   };
   v.innerHTML = `
   <div class="card">
@@ -1477,6 +1485,7 @@ async function viewPlan(v) {
     const missing = WEEK_ORDER.filter(dw => SHIFTS.some(sh => reqShift(dw, sh.id) && days[dw][sh.id] !== "offline" && !leaveOn(dw, sh.id)));
     const q = quotaCount();
     if ((q.off < q.needOff || q.on < q.needOn) && !note) return toast(`Tuần này cần tối thiểu ${q.needOff} buổi offline và ${q.needOn} buổi online (T2–T6). Bạn đang có ${q.off} offline, ${q.on} online. Ghi lý do ở ô ghi chú nếu tuần này không đủ.`);
+    if (offPick() && pickAvail() && pickCount() < Math.min(offPick(), pickAvail()) && !note) return toast(`Tuần này cần chọn ${Math.min(offPick(), pickAvail())} buổi offline cố định (các ô có chấm ●), bạn mới chọn ${pickCount()}. Chạm vào ô để chọn Offline, hoặc ghi lý do ở ô ghi chú.`);
     if (missing.length && !note) return toast(`Bạn đang vắng ${missing.map(d => "buổi offline " + DOW[d]).join(", ")}. Ghi lý do ở ô ghi chú và gửi yêu cầu xin phép nhé.`);
     await store.set("schedules", id, { uid: S.me.uid, week: wkStr, days, note, submittedAt: Date.now() });
     toast("Đã lưu lịch tuần."); render();
@@ -1533,7 +1542,7 @@ async function viewTasks(v) {
   const cardHtml = k => `<div class="tcard ${isLate(k) ? "late" : ""}" draggable="true" data-id="${k.id}">
       <div class="tt">${esc(k.title)}</div>
       <div class="row" style="gap:6px">${catChip(k)}${goalChip(k)}<span class="chip grey">${k.projectId ? pdot(k.projectId) : ""}${esc(projName(k.projectId))}</span>${k.priority ? `<span class="chip ${PRIO[k.priority][1]}">${PRIO[k.priority][0]}</span>` : ""}</div>
-      <div class="row" style="margin-top:8px;justify-content:space-between"><span class="avs">${(k.assignees || []).map(avHtml).join("")}</span>
+      <div class="row" style="margin-top:8px;justify-content:space-between">${avStack(k.assignees)}
         <span class="small" style="${isLate(k) ? "color:var(--bad);font-weight:700" : "color:var(--muted)"}">${k.due ? (isLate(k) ? "Trễ · " : "") + fmtDate(k.due) : ""}${(k.comments || []).length ? ` · 💬 ${k.comments.length}` : ""}</span></div></div>`;
   if (S.tView === "board") {
     body.innerHTML = `<div class="kan">${TSTATUS.map(([st, n]) => { const ks = list.filter(k => (k.status || "todo") === st).sort(sortK); return `<div class="col" data-col="${st}"><h4>${n} <span class="chip grey">${ks.length}</span></h4>${ks.map(cardHtml).join("") || `<p class="small muted" style="margin:4px">Trống</p>`}</div>`; }).join("")}</div>`;
@@ -1548,7 +1557,7 @@ async function viewTasks(v) {
     const lateN = list.filter(isLate).length;
     body.innerHTML = `<div class="seg" style="margin:0 0 10px"><button data-tst="all" class="${fSt === "all" ? "on" : ""}">Tất cả · ${list.length}</button>${TSTATUS.map(([st, n]) => `<button data-tst="${st}" class="${fSt === st ? "on" : ""}">${n} · ${list.filter(k => (k.status || "todo") === st).length}</button>`).join("")}<button data-tst="late" class="${fSt === "late" ? "on" : ""}" style="${lateN && fSt !== "late" ? "color:var(--bad)" : ""}">Trễ hạn · ${lateN}</button></div>
       <div class="card scroll"><table class="t"><tr><th>Task</th><th>Nhóm việc</th><th>Dự án</th><th>Người làm</th><th>Hạn</th><th>Ưu tiên</th><th>Trạng thái</th><th>Link</th></tr>
-      ${shown.map(k => `<tr class="click" data-id="${k.id}"><td><b class="ell" style="max-width:300px" title="${esc(k.title)}">${esc(k.title)}</b>${(k.comments || []).length ? ` <span class="small muted">💬 ${k.comments.length}</span>` : ""}</td><td>${catChip(k) || `<span class="small muted">—</span>`}</td><td class="small"><span class="ell" style="max-width:160px">${k.projectId ? pdot(k.projectId) : ""}${esc(projName(k.projectId))}</span></td><td><span class="avs">${(k.assignees || []).map(avHtml).join("")}</span></td><td class="small" style="${isLate(k) ? "color:var(--bad);font-weight:700" : ""}">${k.due ? fmtDate(k.due) : "—"}${isLate(k) ? " · trễ" : ""}</td><td>${k.priority ? `<span class="chip ${PRIO[k.priority][1]}">${PRIO[k.priority][0]}</span>` : ""}</td><td><select class="i" data-st="${k.id}" style="width:auto;padding:4px 8px" ${canEditTask(k) ? "" : "disabled"}>${TSTATUS.map(([s2, n2]) => `<option value="${s2}" ${k.status === s2 ? "selected" : ""}>${n2}</option>`).join("")}</select></td><td>${k.link ? `<a href="${esc(linkify(k.link))}" target="_blank" rel="noopener" class="small">Mở ↗</a>` : `<span class="small muted">—</span>`}</td></tr>`).join("")}
+      ${shown.map(k => `<tr class="click" data-id="${k.id}"><td><b class="ell" style="max-width:300px" title="${esc(k.title)}">${esc(k.title)}</b>${(k.comments || []).length ? ` <span class="small muted">💬 ${k.comments.length}</span>` : ""}</td><td>${catChip(k) || `<span class="small muted">—</span>`}</td><td class="small"><span class="ell" style="max-width:160px">${k.projectId ? pdot(k.projectId) : ""}${esc(projName(k.projectId))}</span></td><td>${avStack(k.assignees)}</td><td class="small" style="${isLate(k) ? "color:var(--bad);font-weight:700" : ""}">${k.due ? fmtDate(k.due) : "—"}${isLate(k) ? " · trễ" : ""}</td><td>${k.priority ? `<span class="chip ${PRIO[k.priority][1]}">${PRIO[k.priority][0]}</span>` : ""}</td><td><select class="i" data-st="${k.id}" style="width:auto;padding:4px 8px" ${canEditTask(k) ? "" : "disabled"}>${TSTATUS.map(([s2, n2]) => `<option value="${s2}" ${k.status === s2 ? "selected" : ""}>${n2}</option>`).join("")}</select></td><td>${k.link ? `<a href="${esc(linkify(k.link))}" target="_blank" rel="noopener" class="small">Mở ↗</a>` : `<span class="small muted">—</span>`}</td></tr>`).join("")}
       ${shown.length ? "" : `<tr><td colspan="8" class="muted">Không có task.</td></tr>`}</table></div>`;
     body.querySelectorAll("[data-tst]").forEach(b => b.onclick = () => { S.tStatus = b.dataset.tst; render(); });
     body.querySelectorAll("tr.click").forEach(r => r.onclick = e => { if (e.target.closest("select,a")) return; openTask(all.find(k => k.id === r.dataset.id)); });
@@ -1632,7 +1641,7 @@ function openTask(k, preTitle) {
   const isNew = !k, can = isNew || canEditTask(k);
   const pids = myProjectIds();
   const pid0 = k?.projectId || (S.projects.find(p => p.id === S.tScope) ? S.tScope : S.projects.find(p => pids.includes(p.id))?.id || "");
-  const peopleFor = pid => S.users.filter(u => u.active !== false && u.role !== "pending" && (u.role === "admin" || (u.projectIds || []).includes(pid) || !!pRoles(S.projects.find(x => x.id === pid))[u.id] || (k?.assignees || []).includes(u.id) || u.id === S.me.uid));
+  const peopleFor = (pid, all) => S.users.filter(u => u.active !== false && u.role !== "pending" && (all || !pid || u.role === "admin" || (u.projectIds || []).includes(pid) || !!pRoles(S.projects.find(x => x.id === pid))[u.id] || (k?.assignees || []).includes(u.id) || u.id === S.me.uid));
   const m = modal(`<h2>${isNew ? "Task mới" : "Chi tiết task"}</h2>
     <label class="f">Tên task *</label><input class="i" id="tt" value="${esc(k?.title || preTitle || "")}" ${can ? "" : "disabled"} placeholder="VD: Viết 3 bài content tuần 2">
     <div class="grid2">
@@ -1644,15 +1653,15 @@ function openTask(k, preTitle) {
       <div><label class="f">Working link *</label><input class="i" id="tlk" value="${esc(k?.link || "")}" ${can ? "" : "disabled"} placeholder="Link file / folder Drive đang làm"></div>
     </div>
     ${!can && k?.link ? `<div class="small" style="margin-top:6px"><a href="${esc(linkify(k.link))}" target="_blank" rel="noopener">Mở working link ↗</a></div>` : ""}
-    <label class="f">Người làm (chọn nhiều người được)</label><div class="pick" id="ta"></div>
+    <label class="f">Người làm (chọn nhiều người được)</label><label class="small muted" id="tallw" style="display:block;margin:2px 0 6px"><input type="checkbox" id="tall"> Hiện cả người ngoài dự án</label><div class="pick" id="ta"></div>
     ${hasMsc() ? `<label class="f">🎯 Mục tiêu MSC của bạn mà task này phục vụ</label><select class="i" id="tgoal" ${can ? "" : "disabled"}><option value="">Đang tải mục tiêu…</option></select><p class="small muted" style="margin:4px 0 0">Gắn task vào mục tiêu để cuối đợt thấy ngay mục tiêu đã làm được bao nhiêu việc.</p>` : ""}
     <label class="f">Mô tả, link tài liệu</label><textarea class="i" id="tn" ${can ? "" : "disabled"} placeholder="Yêu cầu, tiêu chí xong, link folder Drive…">${esc(k?.notes || "")}</textarea>
     ${isNew ? "" : `<label class="f">Trao đổi, feedback</label><div id="cm">${(k.comments || []).map(c => `<div class="small" style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(userName(c.uid))}</b> <span class="muted">${fmtDate(ymd(new Date(c.at)))} ${hm(new Date(c.at))}</span><div style="white-space:pre-wrap">${esc(c.text)}</div></div>`).join("") || `<p class="small muted" style="margin:0">Chưa có trao đổi.</p>`}</div>
       <div class="row" style="margin-top:6px"><input class="i" id="cmt" placeholder="Viết feedback hoặc cập nhật…" style="flex:1"><button class="btn ghost sm" id="cms">Gửi</button></div>
       <p class="small muted">Tạo bởi ${esc(userName(k.createdBy))}${k.doneAt ? " · xong lúc " + fmtDate(ymd(new Date(k.doneAt))) : ""}</p>`}
     <div class="row" style="margin-top:14px">${!isNew && (isAdmin() || k.createdBy === S.me.uid || canManageProject(S.projects.find(p => p.id === k.projectId))) ? `<button class="btn ghost" id="tdel" style="color:var(--bad)">Xoá</button>` : ""}<span class="sp"></span><button class="btn ghost" id="x">Đóng</button>${can ? `<button class="btn" id="ok">Lưu</button>` : ""}</div>`);
-  const drawPeople = () => { const sel = new Set(isNew ? [S.tPerson || S.me.uid] : (k.assignees || [])); m.querySelectorAll("#ta input:checked").forEach(i => sel.add(i.value)); $("#ta", m).innerHTML = peopleFor($("#tp", m).value).map(u => `<label><input type="checkbox" value="${u.id}" ${sel.has(u.id) ? "checked" : ""} ${can ? "" : "disabled"}> ${esc(u.name)}</label>`).join(""); };
-  drawPeople(); $("#tp", m).onchange = drawPeople;
+  const drawPeople = () => { const drawn = m.querySelectorAll("#ta input"); const sel = new Set(drawn.length ? [...m.querySelectorAll("#ta input:checked")].map(i => i.value) : isNew ? [S.tPerson || S.me.uid] : (k.assignees || [])); const pid = $("#tp", m).value; $("#tallw", m).style.display = pid ? "block" : "none"; const ppl = peopleFor(pid, $("#tall", m).checked); sel.forEach(id => { if (!ppl.some(u => u.id === id)) { const u = S.users.find(x => x.id === id); if (u) ppl.push(u); } }); $("#ta", m).innerHTML = ppl.map(u => `<label><input type="checkbox" value="${u.id}" ${sel.has(u.id) ? "checked" : ""} ${can ? "" : "disabled"}> ${esc(u.name)}</label>`).join(""); };
+  drawPeople(); $("#tp", m).onchange = drawPeople; $("#tall", m).onchange = drawPeople;
   const myGoal = gid => String(gid).includes(`_${S.me.uid}_`);
   if ($("#tgoal", m)) {
     const c = S.cycles.find(x => x.start <= today() && x.end >= today()) || curCycle();
@@ -1962,23 +1971,26 @@ const openProfile = uid => { if (!isAdmin()) return; S.mgrUid = uid; S.tab = "mg
 
 async function viewLive(v) {
   const t = today();
-  const [recs, reqs] = await Promise.all([store.list("attendance", [["date", "==", t]]), store.list("requests", [["date", "<=", t]])]);
-  const ses = daySessions(t);
+  const [recs, reqs, wkScheds] = await Promise.all([store.list("attendance", [["date", "==", t]]), store.list("requests", [["date", "<=", t]]), offPick() ? store.list("schedules", [["week", "==", ymd(mondayOf(new Date()))]]).catch(() => []) : []]);
+  const ses = daySessions(t), pickToday = ses.some(s => s.pick);
   const rows = members().map(u => {
     const rs = recs.filter(r => r.uid === u.id).sort((a, b) => a.inAt - b.inAt), open = rs.find(r => !r.outAt);
     const rq = reqs.filter(r => r.uid === u.id && r.status !== "rejected" && (r.dateTo || r.date) >= t);
     const dupe = rs.some(r => r.deviceId && recs.some(x => x.deviceId === r.deviceId && x.uid !== u.id));
-    return { u, rs, open, rq, dupe, worked: rs.reduce((s, r) => s + ((r.outAt || Date.now()) - r.inAt), 0), st: open ? "working" : rs.length ? "done" : "none", late: rs.some(r => r.late) };
+    const lastOut = open ? 0 : Math.max(0, ...rs.map(x => x.outAt || 0)), offSes = ses.filter(s => s.required);
+    const early = !open && lastOut && rs.some(x => x.type === "offline") && offSes.length && minOf(new Date(lastOut)) < Math.max(...offSes.map(s => toMin(s.end))) - 10 && !approvedReq(reqs, u.id, t, "early");
+    const skip = pickToday && u.role === "intern" && !ses.some(s => reqFor(s, wkScheds.find(x => x.uid === u.id)));
+    return { u, rs, open, rq, dupe, lastOut, early, skip, worked: rs.reduce((s, r) => s + ((r.outAt || Date.now()) - r.inAt), 0), st: open ? "working" : rs.length ? "done" : "none", late: rs.some(r => r.late) };
   });
   const cnt = k => rows.filter(r => r.st === k).length;
   v.innerHTML = `
   <div class="statrow" style="margin-bottom:14px"><div class="stat"><b>${cnt("working")}</b><span class="muted small">Đang làm</span></div><div class="stat"><b>${cnt("done")}</b><span class="muted small">Đã về</span></div><div class="stat"><b>${rows.filter(r => r.late).length}</b><span class="muted small">Đi muộn</span></div><div class="stat"><b>${cnt("none")}</b><span class="muted small">Chưa chấm</span></div></div>
   <div class="card"><div class="row" style="justify-content:space-between"><h2>Hôm nay · ${fmtDate(t)}</h2><button class="btn ghost sm" id="rf">Làm mới</button></div>
     <p class="small muted">${ses.length ? ses.map(s => `${esc(s.title)} ${esc(s.start)}–${esc(s.end)} tại ${esc(locName(s.locationId))}`).join(" · ") : "Hôm nay không có buổi offline"}</p>
-    <div class="scroll"><table class="t"><tr><th>Thành viên</th><th>Trạng thái</th><th>Vào đầu tiên</th><th>Thời gian</th><th>Xin phép</th><th>Báo cáo</th></tr>
+    <div class="scroll"><table class="t"><tr><th>Thành viên</th><th>Trạng thái · Giờ vào/ra</th><th>Thời gian</th><th>Xin phép</th><th>Báo cáo</th></tr>
     ${rows.map(r => `<tr class="click" data-p="${r.u.id}"><td><div class="row" style="gap:8px;flex-wrap:nowrap">${avHtml(r.u.id)}<div>${nameCell(r.u)}</div></div></td>
-      <td>${r.st === "working" ? `<span class="chip ok">${r.open.type === "offline" ? "Offline · " + esc(locName(r.open.locationId)) : "Online"}</span>` : r.st === "done" ? `<span class="chip grey">Đã về</span>` : `<span class="chip ${ses.some(s => s.required) && r.u.role === "intern" ? "bad" : "grey"}">Chưa check-in</span>`} ${r.late ? `<span class="chip warn">Muộn</span>` : ""}${r.dupe ? ` <span class="chip bad" title="Cùng điện thoại với tài khoản khác hôm nay">⚠ Trùng máy</span>` : ""}</td>
-      <td>${r.rs[0] ? hm(new Date(r.rs[0].inAt)) : "—"}</td><td>${r.rs.length ? fmtDur(r.worked) : "—"}</td>
+      <td>${r.st === "working" ? `<span class="chip ok">${r.open.type === "offline" ? "Offline · " + esc(locName(r.open.locationId)) : "Online"}</span>` : r.st === "done" ? `<span class="chip grey">Đã về</span>` : r.skip ? `<span class="chip grey" title="Tuần này bạn ấy không đăng ký buổi offline này trong lịch tuần">Không đăng ký buổi này</span>` : `<span class="chip ${ses.some(s => s.required) && r.u.role === "intern" ? "bad" : "grey"}">Chưa check-in</span>`}${r.rs[0] ? `<div class="small" style="margin-top:5px">Vào <b>${hm(new Date(r.rs[0].inAt))}</b>${r.late ? ` <span class="chip warn">Muộn</span>` : ""}</div><div class="small" style="margin-top:3px">Ra <b>${r.open ? "đang làm" : r.lastOut ? hm(new Date(r.lastOut)) : "—"}</b>${r.early ? ` <span class="chip warn" title="Check-out trước giờ kết thúc buổi offline hơn 10 phút, chưa có đơn xin về sớm được duyệt">Về sớm</span>` : ""}</div>` : ""}${r.dupe ? ` <span class="chip bad" title="Cùng điện thoại với tài khoản khác hôm nay">⚠ Trùng máy</span>` : ""}</td>
+      <td>${r.rs.length ? fmtDur(r.worked) : "—"}</td>
       <td class="small">${r.rq.filter(x => x.date <= t).map(x => `${reqChip(x)} ${REQ[x.type]}${shiftTxt(x)}`).join("<br>")}</td>
       <td class="small">${esc(r.rs.map(x => x.report?.did || "").filter(Boolean).join(" · "))}</td></tr>`).join("")}
     </table></div></div>`;
@@ -2358,7 +2370,7 @@ async function viewSettings(v) {
   v.innerHTML = `
   <div class="card"><h2>Lịch làm việc</h2>
     <div class="grid2">
-      <div><label class="f">Ngày offline cố định</label><div class="pick">${WEEK_ORDER.map(d => `<label><input type="checkbox" data-od="${d}" ${st.offlineDays.includes(d) ? "checked" : ""}> ${DOW[d]}</label>`).join("")}</div></div>
+      <div><label class="f">Ngày offline cố định</label><div class="pick">${WEEK_ORDER.map(d => `<label><input type="checkbox" data-od="${d}" ${st.offlineDays.includes(d) ? "checked" : ""}> ${DOW[d]}</label>`).join("")}</div><label class="f" style="margin-top:8px">Intern chọn bao nhiêu buổi trong các ngày trên</label><input class="i" type="number" min="0" id="opick" value="${st.offlinePick || 0}"><div class="small muted">0 = bắt buộc đi tất cả. VD tick T3, T4, T5 và nhập 2 = mỗi tuần intern tự chọn 2/3 buổi trong lịch tuần; app chỉ tính vắng ở buổi bạn ấy đã đăng ký.</div></div>
       <div><label class="f">Địa điểm mặc định</label><select class="i" id="dloc"><option value="">—</option>${locOptions(st.defaultLocationId)}</select></div>
       <div><label class="f">Giờ bắt đầu</label><input class="i" type="time" id="ost" value="${st.offlineStart}"></div>
       <div><label class="f">Giờ kết thúc</label><input class="i" type="time" id="oen" value="${st.offlineEnd}"></div>
@@ -2383,7 +2395,7 @@ async function viewSettings(v) {
   draw();
   $("#addi", v).onclick = () => { items.push({ id: "c" + Date.now().toString(36), text: "" }); draw(); };
   $("#save", v).onclick = async () => {
-    const data = { ...st, allowNewPlace: $("#anp", v).value === "1", kudosC1Stars: Math.max(1, +$("#kc1", v)?.value || 10), minOffline: Math.max(0, +$("#mino", v).value || 0), minOnline: Math.max(0, +$("#minn", v).value || 0), offlineDays: [...v.querySelectorAll("[data-od]:checked")].map(x => +x.dataset.od), defaultLocationId: $("#dloc", v).value, offlineStart: $("#ost", v).value, offlineEnd: $("#oen", v).value, lateMinutes: +$("#late", v).value || 0, regDeadlineHour: Math.min(23, Math.max(0, +$("#dl", v).value || 20)), meeting: { ...(st.meeting || {}), dow: +$("#mdw", v).value, time: $("#mtm", v).value || "22:00", name: st.meeting?.name || "Họp team tuần" }, m1PassRate: Math.min(100, Math.max(1, +$("#pr", v).value || 80)), m1Items: items.filter(i => i.text.trim()) };
+    const data = { ...st, allowNewPlace: $("#anp", v).value === "1", kudosC1Stars: Math.max(1, +$("#kc1", v)?.value || 10), minOffline: Math.max(0, +$("#mino", v).value || 0), offlinePick: Math.max(0, +$("#opick", v)?.value || 0), minOnline: Math.max(0, +$("#minn", v).value || 0), offlineDays: [...v.querySelectorAll("[data-od]:checked")].map(x => +x.dataset.od), defaultLocationId: $("#dloc", v).value, offlineStart: $("#ost", v).value, offlineEnd: $("#oen", v).value, lateMinutes: +$("#late", v).value || 0, regDeadlineHour: Math.min(23, Math.max(0, +$("#dl", v).value || 20)), meeting: { ...(st.meeting || {}), dow: +$("#mdw", v).value, time: $("#mtm", v).value || "22:00", name: st.meeting?.name || "Họp team tuần" }, m1PassRate: Math.min(100, Math.max(1, +$("#pr", v).value || 80)), m1Items: items.filter(i => i.text.trim()) };
     await store.set("settings", "main", data); S.settings = data; toast("Đã lưu cài đặt."); render();
   };
 }
