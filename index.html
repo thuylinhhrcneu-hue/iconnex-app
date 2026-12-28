@@ -532,7 +532,7 @@ function seed() {
 const S = {
   me: null, profile: null, settings: structuredClone(DEFAULT_SETTINGS), locations: [], users: [], projects: [], sessions: [], cycles: [],
   tab: "home", mgrTab: "live", mgrUid: null, evalUid: null, cycleId: null, demoFakeGps: true, weekOffset: 1, teamWeekOffset: 0,
-  reportMonth: today().slice(0, 7), brush: "online", tScope: "mine", tView: safeLS.get("iconnex_tview") || (typeof innerWidth !== "undefined" && innerWidth < 700 ? "list" : "board"), tPerson: "", tShowDone: true, badge: 0
+  reportMonth: today().slice(0, 7), attRange: "month", attFrom: "", attTo: "", attSort: "score", brush: "online", tScope: "mine", tView: safeLS.get("iconnex_tview") || (typeof innerWidth !== "undefined" && innerWidth < 700 ? "list" : "board"), tPerson: "", tShowDone: true, badge: 0
 };
 // "Xem như vai trò": chỉ quản trị thật mới bật được; đổi giao diện, không đổi quyền dữ liệu
 const realAdmin = () => S.profile?.role === "admin";
@@ -627,7 +627,7 @@ const approvedReq = (reqs, uid, ds, type) => reqs.find(r => r.uid === uid && r.s
 function personStats(uid, from, to, { recs = [], reqs = [], tasks = [], scheds = [] } = {}) {
   const joined = S.users.find(x => x.id === uid)?.createdAt; if (joined && ymd(new Date(joined)) > from) from = ymd(new Date(joined));
   const t = today(), end = to < t ? to : t, nowMin = minOf(new Date());
-  const o = { required: 0, attended: 0, excused: 0, absent: 0, lateAll: 0, lateNoPermit: 0, earlyNoPermit: 0, onlineDays: 0, hours: 0, missingOut: 0, tasksDue: 0, tasksLate: 0, weeks: 0, weeksOnTime: 0 };
+  const o = { days: [], required: 0, attended: 0, excused: 0, absent: 0, lateAll: 0, lateNoPermit: 0, earlyNoPermit: 0, onlineDays: 0, hours: 0, missingOut: 0, tasksDue: 0, tasksLate: 0, weeks: 0, weeksOnTime: 0 };
   const mine = recs.filter(r => r.uid === uid && r.date >= from && r.date <= to && r.status !== "pending" && r.status !== "rejected");
   for (let d = parseYmd(from); ymd(d) <= end; d = addDays(d, 1)) {
     const ds = ymd(d), sc = scheds.find(s => s.uid === uid && s.week === ymd(mondayOf(d))), ses = daySessions(ds).filter(s => reqFor(s, sc));
@@ -636,12 +636,14 @@ function personStats(uid, from, to, { recs = [], reqs = [], tasks = [], scheds =
     o.required++;
     const off = mine.filter(r => r.date === ds && r.type === "offline");
     if (off.length) {
-      o.attended++;
-      if (off.some(r => r.late)) { o.lateAll++; if (!approvedReq(reqs, uid, ds, "late")) o.lateNoPermit++; }
+      o.attended++; let st = "ok";
+      if (off.some(r => r.late)) { o.lateAll++; if (!approvedReq(reqs, uid, ds, "late")) { o.lateNoPermit++; st = "late"; } }
       const lastOut = Math.max(...off.map(r => r.outAt || 0)), sesEnd = Math.max(...ses.map(s => toMin(s.end)));
-      if (lastOut && minOf(new Date(lastOut)) < sesEnd - 10 && !approvedReq(reqs, uid, ds, "early")) o.earlyNoPermit++;
-    } else if (reqs.some(r => r.uid === uid && r.status === "approved" && r.type === "leave" && r.date <= ds && (r.dateTo || r.date) >= ds && ses.some(x => leaveCovers(r, shiftOf(x.start)))) || approvedReq(reqs, uid, ds, "online")) o.excused++;
-    else if (ds < t || nowMin > Math.max(...ses.map(s => toMin(s.end)))) o.absent++;
+      if (lastOut && minOf(new Date(lastOut)) < sesEnd - 10 && !approvedReq(reqs, uid, ds, "early")) { o.earlyNoPermit++; st = st === "late" ? "late" : "early"; }
+      o.days.push({ ds, st });
+    } else if (reqs.some(r => r.uid === uid && r.status === "approved" && r.type === "leave" && r.date <= ds && (r.dateTo || r.date) >= ds && ses.some(x => leaveCovers(r, shiftOf(x.start)))) || approvedReq(reqs, uid, ds, "online")) { o.excused++; o.days.push({ ds, st: "excused" }); }
+    else if (ds < t || nowMin > Math.max(...ses.map(s => toMin(s.end)))) { o.absent++; o.days.push({ ds, st: "absent" }); }
+    else o.days.push({ ds, st: "pending" });
   }
   o.onlineDays = new Set(mine.filter(r => r.type === "online").map(r => r.date)).size;
   o.hours = mine.filter(r => r.outAt).reduce((s, r) => s + (r.outAt - r.inAt), 0);
@@ -1954,9 +1956,9 @@ function editCycle(c) {
 }
 
 /* ================= QUẢN LÝ ================= */
-const MGR_TABS = [["live", "Trực tiếp"], ["approve", "Duyệt"], ["projects", "Dự án"], ["team", "Lịch team"], ["treport", "Báo cáo task"], ["report", "Công & giờ"], ["members", "Thành viên"], ["places", "Địa điểm & buổi"], ["settings", "Cài đặt"]];
+const MGR_TABS = [["live", "Trực tiếp"], ["approve", "Duyệt"], ["projects", "Dự án"], ["team", "Lịch team"], ["treport", "Báo cáo task"], ["attend", "Chuyên cần"], ["report", "Công & giờ"], ["members", "Thành viên"], ["places", "Địa điểm & buổi"], ["settings", "Cài đặt"]];
 // Core team chỉ xem Dự án, Lịch team, Thành viên. Chấm công, báo cáo, duyệt chỉ Emily và anh Bách.
-const ADMIN_ONLY_TABS = ["live", "approve", "treport", "report", "places", "settings"];
+const ADMIN_ONLY_TABS = ["live", "approve", "treport", "attend", "report", "places", "settings"];
 async function viewMgr(v) {
   if (S.mgrUid && !isAdmin()) S.mgrUid = null;
   if (S.mgrUid) return viewProfile(v, S.mgrUid);
@@ -1965,7 +1967,7 @@ async function viewMgr(v) {
   v.innerHTML = `<div class="seg">${tabs.map(([id, n]) => `<button data-m="${id}" class="${S.mgrTab === id ? "on" : ""}">${n}${id === "approve" && S.badge ? `<span class="badge">${S.badge}</span>` : ""}</button>`).join("")}</div><div id="mv"><p class="muted">Đang tải…</p></div>`;
   v.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { S.mgrTab = b.dataset.m; render(); });
   const mv = $("#mv", v);
-  await ({ live: viewLive, team: viewTeam, report: viewReport, treport: viewTaskReport, approve: viewApprove, members: viewMembers, projects: viewProjects, places: viewPlaces, settings: viewSettings }[S.mgrTab] || viewLive)(mv);
+  await ({ live: viewLive, team: viewTeam, report: viewReport, treport: viewTaskReport, attend: viewAttend, approve: viewApprove, members: viewMembers, projects: viewProjects, places: viewPlaces, settings: viewSettings }[S.mgrTab] || viewLive)(mv);
 }
 const openProfile = uid => { if (!isAdmin()) return; S.mgrUid = uid; S.tab = "mgr"; render(); };
 
@@ -2043,6 +2045,90 @@ async function viewReport(v) {
   const repRows = () => [["Thành viên", "Email", "Vai trò", "Buổi bắt buộc", "Đã đi", "Có phép", "Vắng không phép", "Đi muộn", "Muộn không phép", "Về sớm không phép", "Ngày online", "Tổng giờ", "Task đến hạn", "Task trễ", "Tuần gửi lịch đúng hạn"], ...rows.map(r => [r.u.name, r.u.email, ROLE_TXT[r.u.role] || r.u.role, r.st.required, r.st.attended, r.st.excused, r.st.absent, r.st.lateAll, r.st.lateNoPermit, r.st.earlyNoPermit, r.st.onlineDays, (r.st.hours / 3600e3).toFixed(1), r.st.tasksDue, r.st.tasksLate, `${r.st.weeksOnTime}/${r.st.weeks}`])];
   $("#csv", v).onclick = () => copyText(csvOf(repRows()));
   $("#dl", v).onclick = () => downloadCsv(`iconnex-cong-gio-${S.reportMonth}.csv`, repRows());
+}
+
+
+/* ---- Dashboard chuyên cần (chỉ quản trị) ----
+   Điểm chuyên cần (0–100) = 50% có mặt (đi + có phép trên số buổi phải đi) + 30% đúng giờ (buổi đi không bị muộn / về sớm không phép) + 20% gửi lịch tuần đúng hạn. */
+const attScore = st => {
+  if (!st.required && !st.weeks) return null;
+  const presence = st.required ? (st.attended + st.excused) / st.required : 1;
+  const punctual = st.attended ? Math.max(0, 1 - (st.lateNoPermit + st.earlyNoPermit) / st.attended) : (st.required ? 0 : 1);
+  const sched = st.weeks ? st.weeksOnTime / st.weeks : 1;
+  return Math.round((presence * 0.5 + punctual * 0.3 + sched * 0.2) * 100);
+};
+const attLevel = x => x == null ? ["grey", "—"] : x >= 90 ? ["ok", "Tốt"] : x >= 75 ? ["warn", "Cần nhắc"] : ["bad", "Cần chú ý"];
+function attRangeOf() {
+  const t = parseYmd(today()), m0 = new Date(t.getFullYear(), t.getMonth(), 1);
+  switch (S.attRange) {
+    case "week": return [ymd(mondayOf(t)), ymd(addDays(mondayOf(t), 6)), "Tuần này"];
+    case "lastweek": return [ymd(addDays(mondayOf(t), -7)), ymd(addDays(mondayOf(t), -1)), "Tuần trước"];
+    case "lastmonth": { const a = new Date(t.getFullYear(), t.getMonth() - 1, 1); return [ymd(a), ymd(new Date(t.getFullYear(), t.getMonth(), 0)), `Tháng ${a.getMonth() + 1}/${a.getFullYear()}`]; }
+    case "custom": return [S.attFrom || ymd(m0), S.attTo || today(), "Tuỳ chọn"];
+    default: return [ymd(m0), ymd(new Date(t.getFullYear(), t.getMonth() + 1, 0)), `Tháng ${t.getMonth() + 1}/${t.getFullYear()}`];
+  }
+}
+async function viewAttend(v) {
+  const [from, to, label] = attRangeOf();
+  const [recs, reqs, tasks, scheds] = await Promise.all([store.list("attendance", [["date", ">=", from], ["date", "<=", to]]), store.list("requests"), store.list("tasks"), store.list("schedules", [["week", ">=", ymd(addDays(mondayOf(parseYmd(from)), -7))]])]);
+  let rows = members().filter(u => u.role === "intern").map(u => { const st = personStats(u.id, from, to, { recs, reqs, tasks, scheds }); return { u, st, sc: attScore(st) }; });
+  const sorters = { score: (a, b) => (a.sc ?? 101) - (b.sc ?? 101), name: (a, b) => a.u.name.localeCompare(b.u.name, "vi"), absent: (a, b) => b.st.absent - a.st.absent || (a.sc ?? 101) - (b.sc ?? 101) };
+  rows.sort(sorters[S.attSort] || sorters.score);
+  const sum = k => rows.reduce((n, r) => n + (r.st[k] || 0), 0);
+  const req = sum("required"), pres = sum("attended") + sum("excused"), wk = sum("weeks"), wkOk = sum("weeksOnTime");
+  const scored = rows.filter(r => r.sc != null), avg = scored.length ? Math.round(scored.reduce((n, r) => n + r.sc, 0) / scored.length) : null;
+  const watch = rows.filter(r => r.sc != null && r.sc < 75);
+  // xu hướng theo tuần
+  const weeks = []; for (let w = mondayOf(parseYmd(from)); ymd(w) <= to; w = addDays(w, 7)) weeks.push(ymd(w));
+  const trend = weeks.map(w => { const e = ymd(addDays(parseYmd(w), 6)); let r = 0, p = 0, late = 0; rows.forEach(x => x.st.days.filter(d => d.ds >= w && d.ds <= e && d.st !== "pending").forEach(d => { r++; if (d.st !== "absent") p++; if (d.st === "late" || d.st === "early") late++; })); return { w, r, pct: r ? Math.round(p / r * 100) : null, late }; });
+  // các ngày có buổi để vẽ lưới
+  const allDays = [...new Set(rows.flatMap(r => r.st.days.map(d => d.ds)))].sort();
+  const DOT = { ok: ["#22ae4d", "Có mặt"], late: ["#e0a100", "Muộn không phép"], early: ["#e07b00", "Về sớm không phép"], excused: ["#2f7fe0", "Có phép"], absent: ["#d93025", "Vắng không phép"], pending: ["#c9ced6", "Chưa tới giờ"] };
+  const dotCell = (r, ds) => { const d = r.st.days.find(x => x.ds === ds); if (!d) return `<td class="ad"><span class="adot" style="background:transparent;border:1px dashed #d7dbe2" title="${fmtDate(ds)}: không phải buổi của bạn ấy"></span></td>`; const [c, t] = DOT[d.st]; return `<td class="ad"><span class="adot" style="background:${c}" title="${fmtDate(ds)}: ${t}"></span></td>`; };
+  const bar = x => x == null ? "" : `<div class="abar"><i style="width:${x}%;background:${x >= 90 ? "#22ae4d" : x >= 75 ? "#e0a100" : "#d93025"}"></i></div>`;
+  const kpi = (val, lbl, sub, cls = "") => `<div class="stat ${cls}"><b>${val}</b><span class="muted small">${lbl}</span>${sub ? `<span class="small" style="display:block;margin-top:2px">${sub}</span>` : ""}</div>`;
+  v.innerHTML = `<style>
+    .abar{height:6px;border-radius:4px;background:#eef1f5;overflow:hidden;margin-top:4px;min-width:70px}.abar i{display:block;height:100%;border-radius:4px}
+    .adot{display:inline-block;width:12px;height:12px;border-radius:50%}.ad{padding:4px 2px!important;text-align:center}
+    .atrend{display:flex;gap:10px;align-items:flex-end;padding:6px 0}.atrend>div{flex:1;min-width:34px;text-align:center;font-size:11px}
+    .atrend .acol{width:100%;border-radius:6px 6px 0 0;margin:0 auto 4px;max-width:46px}
+    .alegend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;margin-top:8px}.alegend span{display:inline-flex;align-items:center;gap:5px}
+  </style>
+  <div class="card">
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2>Chuyên cần intern · ${esc(label)}</h2><div class="small muted">${fmtDate(from)} – ${fmtDate(to)} · ${rows.length} intern. Chỉ Emily và anh Bách xem được.</div></div>
+      <div class="row" style="flex-wrap:wrap;gap:6px">
+        <select class="i" id="ar" style="width:auto">${[["week", "Tuần này"], ["lastweek", "Tuần trước"], ["month", "Tháng này"], ["lastmonth", "Tháng trước"], ["custom", "Tuỳ chọn…"]].map(([k, t]) => `<option value="${k}" ${S.attRange === k ? "selected" : ""}>${t}</option>`).join("")}</select>
+        ${S.attRange === "custom" ? `<input type="date" class="i" id="af" value="${from}" style="width:auto"><input type="date" class="i" id="at" value="${to}" style="width:auto">` : ""}
+        <button class="btn sm" id="dl">⬇ Tải CSV</button></div></div>
+    <div class="statrow" style="margin-top:12px">
+      ${kpi(avg == null ? "—" : avg, "Điểm chuyên cần TB", avg == null ? "" : `<span class="chip ${attLevel(avg)[0]}">${attLevel(avg)[1]}</span>`)}
+      ${kpi(req ? Math.round(pres / req * 100) + "%" : "—", "Tỷ lệ có mặt", `${pres}/${req} buổi (gồm có phép)`)}
+      ${kpi(sum("absent"), "Vắng không phép", "", sum("absent") ? "bad" : "")}
+      ${kpi(sum("lateNoPermit") + sum("earlyNoPermit"), "Muộn / về sớm không phép", `muộn ${sum("lateNoPermit")} · về sớm ${sum("earlyNoPermit")}`)}
+      ${kpi(wk ? Math.round(wkOk / wk * 100) + "%" : "—", "Gửi lịch tuần đúng hạn", `${wkOk}/${wk} lượt`)}
+      ${kpi(watch.length, "Bạn cần chú ý", "điểm dưới 75", watch.length ? "bad" : "")}
+    </div>
+    ${watch.length ? `<div class="small" style="margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--warnbg);color:#7a4b00">⚠ <b>Cần nhắc:</b> ${watch.map(r => `${esc(r.u.nick || r.u.name)} (${r.sc}${r.st.absent ? ` · vắng ${r.st.absent}` : ""}${r.st.weeks - r.st.weeksOnTime ? ` · trễ lịch ${r.st.weeks - r.st.weeksOnTime}` : ""})`).join(", ")}</div>` : ""}
+  </div>
+  ${trend.length > 1 ? `<div class="card"><h3 style="margin:0 0 4px">Tỷ lệ có mặt theo tuần</h3><div class="atrend">${trend.map(x => `<div><div class="small"><b>${x.pct == null ? "—" : x.pct + "%"}</b></div><div class="acol" style="height:${x.pct == null ? 3 : Math.max(4, Math.round(x.pct * 0.8))}px;background:${x.pct == null ? "#e3e6eb" : x.pct >= 90 ? "#22ae4d" : x.pct >= 75 ? "#e0a100" : "#d93025"}"></div><div class="muted" style="min-height:36px;line-height:1.5">Tuần ${parseYmd(x.w).getDate()}/${parseYmd(x.w).getMonth() + 1}${x.late ? `<br>muộn ${x.late}` : ""}</div></div>`).join("")}</div></div>` : ""}
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h3 style="margin:0">Từng bạn</h3>
+      <label class="small muted">Sắp xếp <select class="i" id="as" style="width:auto;display:inline-block">${[["score", "Điểm thấp trước"], ["absent", "Vắng nhiều trước"], ["name", "Theo tên"]].map(([k, t]) => `<option value="${k}" ${S.attSort === k ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
+    <div class="scroll" style="margin-top:8px"><table class="t">
+      <tr><th>Thành viên</th><th>Điểm</th><th>Có mặt</th><th>Có phép</th><th>Vắng KP</th><th>Muộn KP</th><th>Về sớm KP</th><th>Quên check-out</th><th>Lịch tuần đúng hạn</th><th>Giờ làm</th>${allDays.map(ds => `<th class="ad" title="${fmtDate(ds)}" style="font-size:10.5px;font-weight:600">${DOW[parseYmd(ds).getDay()]}<br>${parseYmd(ds).getDate()}/${parseYmd(ds).getMonth() + 1}</th>`).join("")}</tr>
+      ${rows.map(r => { const [cls, lv] = attLevel(r.sc); return `<tr class="click" data-p="${r.u.id}"><td><b>${esc(r.u.nick || r.u.name)}</b><div class="small muted">${esc(r.u.name)}</div></td>
+        <td>${r.sc == null ? "—" : `<span class="chip ${cls}">${r.sc} · ${lv}</span>${bar(r.sc)}`}</td>
+        <td>${r.st.attended}/${r.st.required}</td><td>${r.st.excused}</td><td>${r.st.absent ? `<span class="chip bad">${r.st.absent}</span>` : 0}</td><td>${r.st.lateNoPermit ? `<span class="chip warn">${r.st.lateNoPermit}</span>` : 0}</td><td>${r.st.earlyNoPermit ? `<span class="chip warn">${r.st.earlyNoPermit}</span>` : 0}</td><td>${r.st.missingOut || 0}</td>
+        <td>${r.st.weeksOnTime}/${r.st.weeks}</td><td>${fmtDur(r.st.hours)}</td>${allDays.map(ds => dotCell(r, ds)).join("")}</tr>`; }).join("")}
+    </table></div>
+    <div class="alegend">${Object.values(DOT).map(([c, t]) => `<span><i class="adot" style="background:${c}"></i>${t}</span>`).join("")}<span><i class="adot" style="border:1px dashed #c9ced6"></i>Không phải buổi của bạn ấy (chế độ chọn buổi)</span></div>
+    <p class="small muted" style="margin-bottom:0"><b>Điểm chuyên cần</b> = 50% có mặt (đi hoặc có phép / số buổi phải đi) + 30% đúng giờ (buổi đi không bị muộn hay về sớm không phép) + 20% gửi lịch tuần đúng hạn. Từ 90 là Tốt, 75–89 Cần nhắc, dưới 75 Cần chú ý. Bạn mới vào chỉ tính từ ngày có tài khoản. Bấm vào tên để xem chi tiết từng ngày.</p>
+  </div>`;
+  $("#ar", v).onchange = e => { S.attRange = e.target.value; render(); };
+  $("#as", v).onchange = e => { S.attSort = e.target.value; render(); };
+  if ($("#af", v)) { $("#af", v).onchange = e => { S.attFrom = e.target.value; render(); }; $("#at", v).onchange = e => { S.attTo = e.target.value; render(); }; }
+  v.querySelectorAll("[data-p]").forEach(r => r.onclick = () => openProfile(r.dataset.p));
+  $("#dl", v).onclick = () => downloadCsv(`iconnex-chuyen-can-${from}_${to}.csv`, [["Thành viên", "Email", "Điểm chuyên cần", "Mức", "Buổi phải đi", "Đã đi", "Có phép", "Vắng không phép", "Muộn không phép", "Về sớm không phép", "Quên check-out", "Tuần gửi lịch đúng hạn", "Số tuần", "Tổng giờ"], ...rows.map(r => [r.u.name, r.u.email, r.sc ?? "", attLevel(r.sc)[1], r.st.required, r.st.attended, r.st.excused, r.st.absent, r.st.lateNoPermit, r.st.earlyNoPermit, r.st.missingOut, r.st.weeksOnTime, r.st.weeks, fmtDur(r.st.hours)])]);
 }
 
 /* ---- Báo cáo task (chỉ quản trị) ---- */
