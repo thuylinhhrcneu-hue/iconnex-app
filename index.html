@@ -1407,7 +1407,8 @@ async function viewPlan(v) {
   const thisMon = mondayOf(new Date()), wk = addDays(thisMon, 7 * S.weekOffset), wkStr = ymd(wk), id = `${wkStr}_${S.me.uid}`;
   const [sch, busy, reqs] = await Promise.all([store.get("schedules", id), store.get("busy", S.me.uid), store.list("requests", [["uid", "==", S.me.uid]])]);
   const slots = busy?.slots || [];
-  const deadline = regDeadline(wk), locked = !isAdmin() && Date.now() > +deadline;
+  const deadline = regDeadline(wk), lateOpen = !!S.settings.lateRegUntil && today() <= S.settings.lateRegUntil && ymd(addDays(wk, 6)) >= today();
+  const locked = !isAdmin() && Date.now() > +deadline && !lateOpen;
   const dayStr = dw => ymd(addDays(wk, (dw + 6) % 7));
   const reqShift = (dw, sh) => daySessions(dayStr(dw)).some(s => s.required && !s.pick && shiftOf(s.start) === sh);
   const pickShift = (dw, sh) => daySessions(dayStr(dw)).some(s => s.required && s.pick && shiftOf(s.start) === sh);
@@ -1436,7 +1437,7 @@ async function viewPlan(v) {
       <div><h2>Lịch làm việc tuần ${wkLabel}</h2><div class="muted small">Hạn đăng ký: ${DOWF[deadline.getDay()]} ${pad(deadline.getDate())}/${pad(deadline.getMonth() + 1)} lúc ${pad(S.settings.regDeadlineHour)}:00</div></div>
       <div class="row"><button class="btn ghost sm" id="prev">‹ Tuần trước</button><button class="btn ghost sm" id="next">Tuần sau ›</button></div>
     </div>
-    <div style="margin:10px 0" class="row">${sch?.submittedAt ? `<span class="chip ok">Đã gửi ${hm(new Date(sch.submittedAt))} ${fmtDate(ymd(new Date(sch.submittedAt)))}</span>` : `<span class="chip warn">Chưa gửi lịch tuần này</span>`} ${locked ? `<span class="chip grey">Đã quá hạn, liên hệ quản trị nếu cần sửa</span>` : ""}
+    <div style="margin:10px 0" class="row">${sch?.submittedAt ? `<span class="chip ${sch.submittedAt > +deadline ? "warn" : "ok"}">Đã gửi ${hm(new Date(sch.submittedAt))} ${fmtDate(ymd(new Date(sch.submittedAt)))}${sch.submittedAt > +deadline ? " · trễ hạn" : ""}</span>` : `<span class="chip warn">Chưa gửi lịch tuần này</span>`} ${locked ? `<span class="chip grey">Đã quá hạn, liên hệ quản trị nếu cần sửa</span>` : !isAdmin() && Date.now() > +deadline ? `<span class="chip warn">Quá hạn nhưng đang mở gửi muộn đến hết ${fmtDate(S.settings.lateRegUntil)} · vẫn tính là trễ hạn</span>` : ""}
       ${mt ? `<span class="chip purple">📣 ${esc(mt.name)}: ${DOWF[mt.dow]} ${esc(mt.time)}, bắt buộc</span>` : ""}</div>
     ${locked ? "" : `<div class="brush"><span class="small muted">Chạm vào ô bất kỳ để chọn Online, Offline, Bận/Học hoặc Rảnh.</span>
       <span class="sp"></span><button class="btn ghost xs" id="copy">Chép lịch tuần trước</button><button class="btn ghost xs" id="clear">Xoá hết</button></div>`}
@@ -2506,7 +2507,7 @@ async function viewSettings(v) {
       <div><label class="f">Hạn đăng ký lịch: Chủ nhật lúc (giờ)</label><input class="i" type="number" id="dl" value="${st.regDeadlineHour}"></div>
       <div><label class="f">Số sao trong đợt để tính C1 đạt</label><input class="i" id="kc1" type="number" min="1" value="${S.settings.kudosC1Stars || 10}"></div>
       <div><label class="f">Check-in ở địa điểm chưa lưu</label><select class="i" id="anp"><option value="0" ${st.allowNewPlace ? "" : "selected"}>Không cho (chỉ địa điểm đã lưu)</option><option value="1" ${st.allowNewPlace ? "selected" : ""}>Cho, chờ quản trị duyệt</option></select></div>
-      <div><label class="f">Intern tối thiểu buổi offline / tuần (T2–T6)</label><input class="i" type="number" id="mino" value="${st.minOffline ?? 2}"></div><div><label class="f">Ngày bắt đầu đợt intern (để xếp hạng chuyên cần)</label><input class="i" type="date" id="rkf" value="${st.rankFrom || "2026-12-16"}"></div>
+      <div><label class="f">Intern tối thiểu buổi offline / tuần (T2–T6)</label><input class="i" type="number" id="mino" value="${st.minOffline ?? 2}"></div><div><label class="f">Cho phép gửi lịch tuần muộn đến hết ngày</label><input class="i" type="date" id="lru" value="${st.lateRegUntil || ""}"><div class="small muted">Để trống = khoá đúng hạn. Chỉ mở lịch của tuần đang diễn ra; lịch gửi muộn vẫn tính là trễ hạn.</div></div><div><label class="f">Ngày bắt đầu đợt intern (để xếp hạng chuyên cần)</label><input class="i" type="date" id="rkf" value="${st.rankFrom || "2026-12-16"}"></div>
       <div><label class="f">Intern tối thiểu buổi online / tuần (T2–T6)</label><input class="i" type="number" id="minn" value="${st.minOnline ?? 3}"></div>
       <div><label class="f">Họp team: thứ</label><select class="i" id="mdw">${WEEK_ORDER.map(d => `<option value="${d}" ${st.meeting?.dow === d ? "selected" : ""}>${DOWF[d]}</option>`).join("")}</select></div>
       <div><label class="f">Họp team: giờ</label><input class="i" type="time" id="mtm" value="${st.meeting?.time || "22:00"}"></div>
@@ -2523,7 +2524,7 @@ async function viewSettings(v) {
   draw();
   $("#addi", v).onclick = () => { items.push({ id: "c" + Date.now().toString(36), text: "" }); draw(); };
   $("#save", v).onclick = async () => {
-    const data = { ...st, allowNewPlace: $("#anp", v).value === "1", kudosC1Stars: Math.max(1, +$("#kc1", v)?.value || 10), minOffline: Math.max(0, +$("#mino", v).value || 0), offlinePick: Math.max(0, +$("#opick", v)?.value || 0), rankFrom: $("#rkf", v)?.value || st.rankFrom || "2026-12-16", minOnline: Math.max(0, +$("#minn", v).value || 0), offlineDays: [...v.querySelectorAll("[data-od]:checked")].map(x => +x.dataset.od), defaultLocationId: $("#dloc", v).value, offlineStart: $("#ost", v).value, offlineEnd: $("#oen", v).value, lateMinutes: +$("#late", v).value || 0, regDeadlineHour: Math.min(23, Math.max(0, +$("#dl", v).value || 20)), meeting: { ...(st.meeting || {}), dow: +$("#mdw", v).value, time: $("#mtm", v).value || "22:00", name: st.meeting?.name || "Họp team tuần" }, m1PassRate: Math.min(100, Math.max(1, +$("#pr", v).value || 80)), m1Items: items.filter(i => i.text.trim()) };
+    const data = { ...st, allowNewPlace: $("#anp", v).value === "1", kudosC1Stars: Math.max(1, +$("#kc1", v)?.value || 10), minOffline: Math.max(0, +$("#mino", v).value || 0), offlinePick: Math.max(0, +$("#opick", v)?.value || 0), rankFrom: $("#rkf", v)?.value || st.rankFrom || "2026-12-16", lateRegUntil: $("#lru", v)?.value || "", minOnline: Math.max(0, +$("#minn", v).value || 0), offlineDays: [...v.querySelectorAll("[data-od]:checked")].map(x => +x.dataset.od), defaultLocationId: $("#dloc", v).value, offlineStart: $("#ost", v).value, offlineEnd: $("#oen", v).value, lateMinutes: +$("#late", v).value || 0, regDeadlineHour: Math.min(23, Math.max(0, +$("#dl", v).value || 20)), meeting: { ...(st.meeting || {}), dow: +$("#mdw", v).value, time: $("#mtm", v).value || "22:00", name: st.meeting?.name || "Họp team tuần" }, m1PassRate: Math.min(100, Math.max(1, +$("#pr", v).value || 80)), m1Items: items.filter(i => i.text.trim()) };
     const sameDays = [...(st.offlineDays || [])].sort().join() === [...data.offlineDays].sort().join();
     if (!sameDays || (+st.offlinePick || 0) !== data.offlinePick) { const hist = (st.offlineHist || []).filter(x => x.until <= today()); data.offlineHist = hist.some(x => x.until === today()) ? hist : [...hist, { until: today(), days: st.offlineDays || [], pick: +st.offlinePick || 0 }]; }
     await store.set("settings", "main", data); S.settings = data; toast("Đã lưu cài đặt."); render();
