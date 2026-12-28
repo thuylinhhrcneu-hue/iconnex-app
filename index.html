@@ -268,7 +268,7 @@ const TSTATUS = [["todo", "Chưa làm", "grey"], ["doing", "Đang làm", ""], ["
 const PRIO = { high: ["Cao", "bad"], med: ["Vừa", "warn"], low: ["Thấp", "grey"] };
 const PCOLORS = ["#003faf", "#22ae4d", "#2f7fe0", "#6b3fb5", "#b26a00", "#b3261e", "#0f8a8a", "#c2185b"];
 const ROLE_SUGGEST = ["PD", "PL", "Content", "Design", "Media", "Event", "Partnership", "Social Media", "Digital Marketing", "Planning", "Report & Data", "Operation", "BD / Sales", "Research", "Recruitment", "Support"];
-const REQ = { leave: "Xin nghỉ", late: "Xin đi muộn", early: "Xin về sớm", online: "Làm online thay buổi offline" };
+const REQ = { leave: "Xin nghỉ", late: "Xin đi muộn", early: "Xin về sớm", online: "Làm online thay buổi offline", schedule: "Đăng ký lịch tuần muộn" };
 
 /* ---------------- tiện ích ---------------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -661,7 +661,7 @@ function personStats(uid, from, to, { recs = [], reqs = [], tasks = [], scheds =
     o.weeks++;
     const sc = scheds.find(s => s.uid === uid && s.week === ymd(w));
     const dl = addDays(w, -1); dl.setHours(S.settings.regDeadlineHour, 0, 0, 0);
-    if (sc && sc.submittedAt && sc.submittedAt <= +dl) o.weeksOnTime++;
+    if (sc && sc.submittedAt && ((sc.firstSubmittedAt || sc.submittedAt) <= +dl || reqs.some(r => r.uid === uid && r.type === "schedule" && r.date === ymd(w) && r.status === "approved"))) o.weeksOnTime++;
   }
   o.pct = o.required ? Math.round((o.attended + o.excused) / o.required * 100) : null;
   return o;
@@ -1112,7 +1112,7 @@ function openOnlineModal(needPermit) {
 function openRequestModal(pre = {}) {
   const m = modal(`<h2>Tạo yêu cầu xin phép</h2>
     <p class="small muted" style="margin-top:0">Gửi trước buổi làm để được tính có phép. Quản lý duyệt trên app, kết quả lưu vào lịch sử.</p>
-    <label class="f">Loại</label><select class="i" id="rt">${Object.entries(REQ).map(([k, n]) => `<option value="${k}" ${pre.type === k ? "selected" : ""}>${n}</option>`).join("")}</select>
+    <label class="f">Loại</label><select class="i" id="rt">${Object.entries(REQ).filter(([k]) => k !== "schedule").map(([k, n]) => `<option value="${k}" ${pre.type === k ? "selected" : ""}>${n}</option>`).join("")}</select>
     <div class="grid2"><div><label class="f">Ngày</label><input class="i" type="date" id="rd" value="${pre.date || today()}"></div>
       <div id="rsh"><label class="f">Buổi nghỉ</label><select class="i" id="rshift"><option value="all">Cả ngày</option>${SHIFTS.map(x => `<option value="${x.id}" ${pre.shift === x.id ? "selected" : ""}>Buổi ${x.name.toLowerCase()} (${x.time})</option>`).join("")}</select></div>
       <div id="rto"><label class="f">Đến ngày (nghỉ nhiều ngày)</label><input class="i" type="date" id="rd2"></div>
@@ -1407,8 +1407,9 @@ async function viewPlan(v) {
   const thisMon = mondayOf(new Date()), wk = addDays(thisMon, 7 * S.weekOffset), wkStr = ymd(wk), id = `${wkStr}_${S.me.uid}`;
   const [sch, busy, reqs] = await Promise.all([store.get("schedules", id), store.get("busy", S.me.uid), store.list("requests", [["uid", "==", S.me.uid]])]);
   const slots = busy?.slots || [];
-  const deadline = regDeadline(wk), lateOpen = !!S.settings.lateRegUntil && today() <= S.settings.lateRegUntil && ymd(addDays(wk, 6)) >= today();
-  const locked = !isAdmin() && Date.now() > +deadline && !lateOpen;
+  const deadline = regDeadline(wk), isLateReg = !isAdmin() && Date.now() > +deadline;
+  const locked = !isAdmin() && ymd(addDays(wk, 6)) < today();
+  const lateReq = reqs.filter(r => r.type === "schedule" && r.date === wkStr).sort((a, b) => b.createdAt - a.createdAt)[0];
   const dayStr = dw => ymd(addDays(wk, (dw + 6) % 7));
   const reqShift = (dw, sh) => daySessions(dayStr(dw)).some(s => s.required && !s.pick && shiftOf(s.start) === sh);
   const pickShift = (dw, sh) => daySessions(dayStr(dw)).some(s => s.required && s.pick && shiftOf(s.start) === sh);
@@ -1437,7 +1438,7 @@ async function viewPlan(v) {
       <div><h2>Lịch làm việc tuần ${wkLabel}</h2><div class="muted small">Hạn đăng ký: ${DOWF[deadline.getDay()]} ${pad(deadline.getDate())}/${pad(deadline.getMonth() + 1)} lúc ${pad(S.settings.regDeadlineHour)}:00</div></div>
       <div class="row"><button class="btn ghost sm" id="prev">‹ Tuần trước</button><button class="btn ghost sm" id="next">Tuần sau ›</button></div>
     </div>
-    <div style="margin:10px 0" class="row">${sch?.submittedAt ? `<span class="chip ${sch.submittedAt > +deadline ? "warn" : "ok"}">Đã gửi ${hm(new Date(sch.submittedAt))} ${fmtDate(ymd(new Date(sch.submittedAt)))}${sch.submittedAt > +deadline ? " · trễ hạn" : ""}</span>` : `<span class="chip warn">Chưa gửi lịch tuần này</span>`} ${locked ? `<span class="chip grey">Đã quá hạn, liên hệ quản trị nếu cần sửa</span>` : !isAdmin() && Date.now() > +deadline ? `<span class="chip warn">Quá hạn nhưng đang mở gửi muộn đến hết ${fmtDate(S.settings.lateRegUntil)} · vẫn tính là trễ hạn</span>` : ""}
+    <div style="margin:10px 0" class="row">${sch?.submittedAt ? (() => { const f = sch.firstSubmittedAt || sch.submittedAt, late = f > +deadline; return `<span class="chip ${late ? "warn" : "ok"}">Đã gửi ${hm(new Date(f))} ${fmtDate(ymd(new Date(f)))}${late ? " · trễ hạn" : ""}${sch.submittedAt !== f ? ` · sửa ${hm(new Date(sch.submittedAt))} ${fmtDate(ymd(new Date(sch.submittedAt)))}` : ""}</span>`; })() : `<span class="chip warn">Chưa gửi lịch tuần này</span>`} ${locked ? `<span class="chip grey">Tuần đã qua, liên hệ quản trị nếu cần sửa</span>` : isLateReg ? `<span class="chip ${lateReq?.status === "approved" ? "ok" : lateReq?.status === "rejected" ? "bad" : "warn"}">${lateReq ? `Đăng ký muộn · ${lateReq.status === "approved" ? "đã được duyệt" : lateReq.status === "rejected" ? "không được duyệt" : "chờ duyệt"}` : `Đã quá hạn (${hm(deadline)} ${fmtDate(ymd(deadline))}): gửi lịch sẽ kèm yêu cầu xin phép đăng ký muộn`}</span>` : ""}
       ${mt ? `<span class="chip purple">📣 ${esc(mt.name)}: ${DOWF[mt.dow]} ${esc(mt.time)}, bắt buộc</span>` : ""}</div>
     ${locked ? "" : `<div class="brush"><span class="small muted">Chạm vào ô bất kỳ để chọn Online, Offline, Bận/Học hoặc Rảnh.</span>
       <span class="sp"></span><button class="btn ghost xs" id="copy">Chép lịch tuần trước</button><button class="btn ghost xs" id="clear">Xoá hết</button></div>`}
@@ -1494,8 +1495,12 @@ async function viewPlan(v) {
     if ((q.off < q.needOff || q.on < q.needOn) && !note) return toast(`Tuần này cần tối thiểu ${q.needOff} buổi offline và ${q.needOn} buổi online (T2–T6). Bạn đang có ${q.off} offline, ${q.on} online. Ghi lý do ở ô ghi chú nếu tuần này không đủ.`);
     if (offPick() && pickAvail() && pickCount() < Math.min(offPick(), pickAvail()) && !note) return toast(`Tuần này cần chọn ${Math.min(offPick(), pickAvail())} buổi offline cố định (các ô có chấm ●), bạn mới chọn ${pickCount()}. Chạm vào ô để chọn Offline, hoặc ghi lý do ở ô ghi chú.`);
     if (missing.length && !note) return toast(`Bạn đang vắng ${missing.map(d => "buổi offline " + DOW[d]).join(", ")}. Ghi lý do ở ô ghi chú và gửi yêu cầu xin phép nhé.`);
-    await store.set("schedules", id, { uid: S.me.uid, week: wkStr, days, note, submittedAt: Date.now() });
-    toast("Đã lưu lịch tuần."); render();
+    if (isLateReg && (!lateReq || lateReq.status === "rejected")) {
+      if (!note) return toast("Đã quá hạn đăng ký. Ghi lý do đăng ký muộn ở ô ghi chú, app sẽ gửi kèm yêu cầu xin phép để quản lý duyệt.");
+      await store.add("requests", { uid: S.me.uid, type: "schedule", date: wkStr, dateTo: ymd(addDays(wk, 6)), time: "", reason: note, status: "pending", createdAt: Date.now() });
+    }
+    await store.set("schedules", id, { uid: S.me.uid, week: wkStr, days, note, submittedAt: Date.now(), firstSubmittedAt: sch?.firstSubmittedAt || sch?.submittedAt || Date.now(), ...(isLateReg ? { lateSubmit: true } : {}) });
+    toast(isLateReg && (!lateReq || lateReq.status === "rejected") ? "Đã lưu lịch tuần và gửi yêu cầu đăng ký muộn, chờ quản lý duyệt." : "Đã lưu lịch tuần."); render();
   };
   v.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { slots.splice(+b.dataset.del, 1); await store.set("busy", S.me.uid, { uid: S.me.uid, slots }); render(); });
   $("#addslot").onclick = async () => { slots.push({ dow: +$("#sdow").value, shift: $("#ssh").value, label: $("#slbl").value.trim() || "Đi học" }); await store.set("busy", S.me.uid, { uid: S.me.uid, slots }); toast("Đã thêm lịch học."); render(); };
@@ -2507,7 +2512,7 @@ async function viewSettings(v) {
       <div><label class="f">Hạn đăng ký lịch: Chủ nhật lúc (giờ)</label><input class="i" type="number" id="dl" value="${st.regDeadlineHour}"></div>
       <div><label class="f">Số sao trong đợt để tính C1 đạt</label><input class="i" id="kc1" type="number" min="1" value="${S.settings.kudosC1Stars || 10}"></div>
       <div><label class="f">Check-in ở địa điểm chưa lưu</label><select class="i" id="anp"><option value="0" ${st.allowNewPlace ? "" : "selected"}>Không cho (chỉ địa điểm đã lưu)</option><option value="1" ${st.allowNewPlace ? "selected" : ""}>Cho, chờ quản trị duyệt</option></select></div>
-      <div><label class="f">Intern tối thiểu buổi offline / tuần (T2–T6)</label><input class="i" type="number" id="mino" value="${st.minOffline ?? 2}"></div><div><label class="f">Cho phép gửi lịch tuần muộn đến hết ngày</label><input class="i" type="date" id="lru" value="${st.lateRegUntil || ""}"><div class="small muted">Để trống = khoá đúng hạn. Chỉ mở lịch của tuần đang diễn ra; lịch gửi muộn vẫn tính là trễ hạn.</div></div><div><label class="f">Ngày bắt đầu đợt intern (để xếp hạng chuyên cần)</label><input class="i" type="date" id="rkf" value="${st.rankFrom || "2026-12-16"}"></div>
+      <div><label class="f">Intern tối thiểu buổi offline / tuần (T2–T6)</label><input class="i" type="number" id="mino" value="${st.minOffline ?? 2}"></div><div><label class="f">Ngày bắt đầu đợt intern (để xếp hạng chuyên cần)</label><input class="i" type="date" id="rkf" value="${st.rankFrom || "2026-12-16"}"></div>
       <div><label class="f">Intern tối thiểu buổi online / tuần (T2–T6)</label><input class="i" type="number" id="minn" value="${st.minOnline ?? 3}"></div>
       <div><label class="f">Họp team: thứ</label><select class="i" id="mdw">${WEEK_ORDER.map(d => `<option value="${d}" ${st.meeting?.dow === d ? "selected" : ""}>${DOWF[d]}</option>`).join("")}</select></div>
       <div><label class="f">Họp team: giờ</label><input class="i" type="time" id="mtm" value="${st.meeting?.time || "22:00"}"></div>
@@ -2524,7 +2529,7 @@ async function viewSettings(v) {
   draw();
   $("#addi", v).onclick = () => { items.push({ id: "c" + Date.now().toString(36), text: "" }); draw(); };
   $("#save", v).onclick = async () => {
-    const data = { ...st, allowNewPlace: $("#anp", v).value === "1", kudosC1Stars: Math.max(1, +$("#kc1", v)?.value || 10), minOffline: Math.max(0, +$("#mino", v).value || 0), offlinePick: Math.max(0, +$("#opick", v)?.value || 0), rankFrom: $("#rkf", v)?.value || st.rankFrom || "2026-12-16", lateRegUntil: $("#lru", v)?.value || "", minOnline: Math.max(0, +$("#minn", v).value || 0), offlineDays: [...v.querySelectorAll("[data-od]:checked")].map(x => +x.dataset.od), defaultLocationId: $("#dloc", v).value, offlineStart: $("#ost", v).value, offlineEnd: $("#oen", v).value, lateMinutes: +$("#late", v).value || 0, regDeadlineHour: Math.min(23, Math.max(0, +$("#dl", v).value || 20)), meeting: { ...(st.meeting || {}), dow: +$("#mdw", v).value, time: $("#mtm", v).value || "22:00", name: st.meeting?.name || "Họp team tuần" }, m1PassRate: Math.min(100, Math.max(1, +$("#pr", v).value || 80)), m1Items: items.filter(i => i.text.trim()) };
+    const data = { ...st, allowNewPlace: $("#anp", v).value === "1", kudosC1Stars: Math.max(1, +$("#kc1", v)?.value || 10), minOffline: Math.max(0, +$("#mino", v).value || 0), offlinePick: Math.max(0, +$("#opick", v)?.value || 0), rankFrom: $("#rkf", v)?.value || st.rankFrom || "2026-12-16", minOnline: Math.max(0, +$("#minn", v).value || 0), offlineDays: [...v.querySelectorAll("[data-od]:checked")].map(x => +x.dataset.od), defaultLocationId: $("#dloc", v).value, offlineStart: $("#ost", v).value, offlineEnd: $("#oen", v).value, lateMinutes: +$("#late", v).value || 0, regDeadlineHour: Math.min(23, Math.max(0, +$("#dl", v).value || 20)), meeting: { ...(st.meeting || {}), dow: +$("#mdw", v).value, time: $("#mtm", v).value || "22:00", name: st.meeting?.name || "Họp team tuần" }, m1PassRate: Math.min(100, Math.max(1, +$("#pr", v).value || 80)), m1Items: items.filter(i => i.text.trim()) };
     const sameDays = [...(st.offlineDays || [])].sort().join() === [...data.offlineDays].sort().join();
     if (!sameDays || (+st.offlinePick || 0) !== data.offlinePick) { const hist = (st.offlineHist || []).filter(x => x.until <= today()); data.offlineHist = hist.some(x => x.until === today()) ? hist : [...hist, { until: today(), days: st.offlineDays || [], pick: +st.offlinePick || 0 }]; }
     await store.set("settings", "main", data); S.settings = data; toast("Đã lưu cài đặt."); render();
