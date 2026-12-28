@@ -983,7 +983,7 @@ async function viewHome(v) {
   <div id="teamcard"></div>
   ${todayRecs.length ? `<div class="card"><h3>Các lượt hôm nay</h3><div class="scroll"><table class="t"><tr><th>Loại</th><th>Địa điểm</th><th>Vào</th><th>Ra</th><th>Thời gian</th><th></th></tr>
       ${todayRecs.map(r => `<tr><td>${typeChip(r)}</td><td><span class="ell">${r.type === "offline" ? esc(r.status === "pending" ? r.placeName || "Địa điểm mới" : locName(r.locationId)) : "Online"}</span></td><td>${hm(new Date(r.inAt))}</td><td>${r.outAt ? hm(new Date(r.outAt)) : "—"}</td><td>${fmtDur((r.outAt || Date.now()) - r.inAt)}</td><td>${recFlags(r)}</td></tr>`).join("")}</table></div></div>` : ""}
-  ${isInternMe() ? rankCard() : ""}
+  ${rankCard()}
   <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Yêu cầu xin phép</h3><button class="btn ghost xs" id="rq2">+ Tạo yêu cầu</button></div>
     ${myReqs.length ? `<div class="scroll" style="margin-top:8px"><table class="t"><tr><th>Loại</th><th>Ngày</th><th>Trạng thái</th><th>Lý do</th><th></th></tr>${myReqs.map(r => `<tr><td>${REQ[r.type]}${shiftTxt(r)}</td><td>${fmtDate(r.date)}${r.dateTo && r.dateTo !== r.date ? " → " + fmtDate(r.dateTo) : ""}${r.time ? " · " + esc(r.time) : ""}</td><td>${reqChip(r)}</td><td><span class="ell" title="${esc(r.reason || "")}${r.reviewNote ? " · QL: " + esc(r.reviewNote) : ""}">${esc(r.reason || "")}${r.reviewNote ? ` · QL: ${esc(r.reviewNote)}` : ""}</span></td><td>${r.status === "pending" ? `<button class="btn ghost xs" data-cancel="${r.id}">Huỷ</button>` : ""}</td></tr>`).join("")}</table></div>` : `<p class="muted small" style="margin:8px 0 0">Chưa có yêu cầu nào.</p>`}
   </div>
@@ -991,6 +991,7 @@ async function viewHome(v) {
     ${hist.length ? `<div class="scroll"><table class="t"><tr><th>Ngày</th><th>Loại</th><th>Địa điểm</th><th>Vào</th><th>Ra</th><th>Thời gian</th><th></th><th>Ghi chú</th></tr>${hist.map(r => `<tr><td>${fmtDate(r.date)}</td><td>${typeChip(r)}</td><td><span class="ell">${r.type === "offline" ? esc(r.status === "pending" || r.placeName ? r.placeName || "Địa điểm mới" : locName(r.locationId)) : "—"}</span></td><td>${hm(new Date(r.inAt))}</td><td>${r.outAt ? hm(new Date(r.outAt)) : "—"}</td><td>${r.outAt ? fmtDur(r.outAt - r.inAt) : "—"}</td><td>${recFlags(r)}</td><td><span class="ell">${esc(r.report?.did || "")}</span></td></tr>`).join("")}</table></div>` : `<p class="muted small">Chưa có dữ liệu.</p>`}
   </div>`;
   bindRankCard(v);
+  refreshRanking().then(ch => { const el = document.getElementById("rankcard"); if (ch && el && v.contains(el)) { el.outerHTML = rankCard(); bindRankCard(v); } }).catch(() => {});
   const a = $("#actions");
   if (open) { a.innerHTML = `<button class="btn big red" id="co">Check-out · Kết thúc ${open.type === "offline" ? "buổi offline" : "phiên online"}</button>`; $("#co").onclick = () => doCheckout(open); }
   else {
@@ -2094,9 +2095,9 @@ async function viewReport(v) {
    Intern không đọc được chấm công của người khác, nên khi quản trị mở app, app tính sẵn và lưu bản tóm tắt
    (chỉ tên + điểm) vào settings/main.ranking để cả team xem. */
 async function refreshRanking(force) {
-  if (!isAdmin()) return;
+  if (!isAdmin() && !DEMO) return false;
   const from = S.settings.rankFrom || "2026-12-16", rk = S.settings.ranking;
-  if (!force && rk && rk.from === from && Date.now() - (rk.at || 0) < 30 * 60000) return;
+  if (!force && rk && rk.from === from && Date.now() - (rk.at || 0) < 30 * 60000) return false;
   const to = today();
   const [recs, reqs, scheds] = await Promise.all([store.list("attendance", [["date", ">=", from], ["date", "<=", to]]), store.list("requests"), store.list("schedules", [["week", ">=", ymd(addDays(mondayOf(parseYmd(from)), -7))]])]);
   const rows = members().filter(u => u.role === "intern").map(u => { const st = personStats(u.id, from, to, { recs, reqs, scheds }); return { uid: u.id, sc: attScore(st), n: st.required }; })
@@ -2104,9 +2105,10 @@ async function refreshRanking(force) {
   let rank = 0; rows.forEach((r, i) => { if (r.sc == null) { r.rank = null; return; } if (i === 0 || r.sc !== rows[i - 1].sc) rank = i + 1; r.rank = rank; });
   const ranking = { from, at: Date.now(), rows: rows.map(({ uid, sc, rank }) => ({ uid, sc, rank })) };
   await store.set("settings", "main", { ranking }, true); S.settings.ranking = ranking;
+  return true;
 }
 function rankCard(opts = {}) {
-  const rk = S.settings.ranking; if (!rk?.rows?.length) return "";
+  const rk = S.settings.ranking; if (!rk?.rows?.length) return `<div class="card" id="rankcard"><h3 style="margin:0">🏆 Bảng xếp hạng chuyên cần</h3><p class="small muted" style="margin:6px 0 0">Bảng đang được cập nhật, quay lại sau ít phút nhé.</p></div>`;
   const rows = rk.rows.filter(r => S.users.some(u => u.id === r.uid && u.active !== false)), me = S.me?.uid;
   const medal = r => r.rank === 1 ? "🥇" : r.rank === 2 ? "🥈" : r.rank === 3 ? "🥉" : `<span class="rkn">${r.rank ?? "–"}</span>`;
   const show = opts.all || S.rankAll ? rows : rows.filter((r, i) => i < 10 || r.uid === me);
