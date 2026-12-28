@@ -608,13 +608,15 @@ function daySessions(ds) {
   const d = parseYmd(ds), st = S.settings, list = [];
   const ov = S.sessions.filter(x => x.date === ds);
   const o = ov.find(x => x.kind === "override");
-  if (st.offlineDays.includes(d.getDay()) && !(o && o.cancelled))
-    list.push({ id: "def_" + ds, date: ds, kind: "default", title: "Buổi offline cố định", locationId: o?.locationId || st.defaultLocationId, start: o?.start || st.offlineStart, end: o?.end || st.offlineEnd, required: true, pick: offPick() > 0, note: o?.note || "" });
+  if (offCfg(ds).days.includes(d.getDay()) && !(o && o.cancelled))
+    list.push({ id: "def_" + ds, date: ds, kind: "default", title: "Buổi offline cố định", locationId: o?.locationId || st.defaultLocationId, start: o?.start || st.offlineStart, end: o?.end || st.offlineEnd, required: true, pick: offPick(ds) > 0, note: o?.note || "" });
   ov.filter(x => x.kind === "extra" && !x.cancelled).forEach(x => list.push({ ...x, required: !!x.required }));
   return list.sort((a, b) => toMin(a.start) - toMin(b.start));
 }
 // Chế độ chọn buổi: có N ngày offline cố định, intern chỉ cần đi offlinePick buổi (VD chọn 2/3) và đăng ký trong lịch tuần
-const offPick = () => { const st = S.settings || {}, n = +st.offlinePick || 0; return n > 0 && (st.offlineDays || []).length > n ? n : 0; };
+// Lịch offline cố định theo thời gian: offlineHist lưu cấu hình cũ [{ until: "YYYY-MM-DD", days, pick }], áp dụng cho các ngày trước "until"
+const offCfg = ds => { const st = S.settings || {}, h = (st.offlineHist || []).filter(x => ds && ds < x.until).sort((a, b) => a.until.localeCompare(b.until))[0]; return h ? { days: h.days || [], pick: +h.pick || 0 } : { days: st.offlineDays || [], pick: +st.offlinePick || 0 }; };
+const offPick = ds => { const c = offCfg(ds || today()); return c.pick > 0 && c.days.length > c.pick ? c.pick : 0; };
 // Buổi s có bắt buộc với người có lịch tuần sc không. Buổi cố định ở chế độ chọn: chỉ bắt buộc khi đã đăng ký Offline; chưa gửi lịch tuần thì tính là bắt buộc
 const reqFor = (s, sc) => !!s.required && (!s.pick || !sc || sc.days?.[parseYmd(s.date).getDay()]?.[shiftOf(s.start)] === "offline");
 const requiredOn = ds => daySessions(ds).some(s => s.required);
@@ -2482,6 +2484,8 @@ async function viewSettings(v) {
   $("#addi", v).onclick = () => { items.push({ id: "c" + Date.now().toString(36), text: "" }); draw(); };
   $("#save", v).onclick = async () => {
     const data = { ...st, allowNewPlace: $("#anp", v).value === "1", kudosC1Stars: Math.max(1, +$("#kc1", v)?.value || 10), minOffline: Math.max(0, +$("#mino", v).value || 0), offlinePick: Math.max(0, +$("#opick", v)?.value || 0), minOnline: Math.max(0, +$("#minn", v).value || 0), offlineDays: [...v.querySelectorAll("[data-od]:checked")].map(x => +x.dataset.od), defaultLocationId: $("#dloc", v).value, offlineStart: $("#ost", v).value, offlineEnd: $("#oen", v).value, lateMinutes: +$("#late", v).value || 0, regDeadlineHour: Math.min(23, Math.max(0, +$("#dl", v).value || 20)), meeting: { ...(st.meeting || {}), dow: +$("#mdw", v).value, time: $("#mtm", v).value || "22:00", name: st.meeting?.name || "Họp team tuần" }, m1PassRate: Math.min(100, Math.max(1, +$("#pr", v).value || 80)), m1Items: items.filter(i => i.text.trim()) };
+    const sameDays = [...(st.offlineDays || [])].sort().join() === [...data.offlineDays].sort().join();
+    if (!sameDays || (+st.offlinePick || 0) !== data.offlinePick) { const hist = (st.offlineHist || []).filter(x => x.until <= today()); data.offlineHist = hist.some(x => x.until === today()) ? hist : [...hist, { until: today(), days: st.offlineDays || [], pick: +st.offlinePick || 0 }]; }
     await store.set("settings", "main", data); S.settings = data; toast("Đã lưu cài đặt."); render();
   };
 }
