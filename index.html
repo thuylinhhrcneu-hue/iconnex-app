@@ -247,7 +247,7 @@ const M1_ITEMS = [
   { id: "update", text: "Cập nhật tiến độ task, báo cáo đầy đủ" }
 ];
 const DEFAULT_SETTINGS = {
-  offlineDays: [2, 4], offlinePick: 0, offlineStart: "13:30", offlineEnd: "17:30", defaultLocationId: "",
+  offlineDays: [2, 4], offlinePick: 0, rankFrom: "2026-12-16", offlineStart: "13:30", offlineEnd: "17:30", defaultLocationId: "",
   lateMinutes: 15, earlyCheckinMinutes: 30, regDeadlineHour: 20, minOffline: 2, minOnline: 3, allowNewPlace: false,
   meeting: { dow: 1, time: "22:00", name: "Họp team tuần" },
   m1Items: M1_ITEMS, m1PassRate: 80, kudosC1Stars: 10
@@ -981,12 +981,14 @@ async function viewHome(v) {
   <div id="teamcard"></div>
   ${todayRecs.length ? `<div class="card"><h3>Các lượt hôm nay</h3><div class="scroll"><table class="t"><tr><th>Loại</th><th>Địa điểm</th><th>Vào</th><th>Ra</th><th>Thời gian</th><th></th></tr>
       ${todayRecs.map(r => `<tr><td>${typeChip(r)}</td><td><span class="ell">${r.type === "offline" ? esc(r.status === "pending" ? r.placeName || "Địa điểm mới" : locName(r.locationId)) : "Online"}</span></td><td>${hm(new Date(r.inAt))}</td><td>${r.outAt ? hm(new Date(r.outAt)) : "—"}</td><td>${fmtDur((r.outAt || Date.now()) - r.inAt)}</td><td>${recFlags(r)}</td></tr>`).join("")}</table></div></div>` : ""}
+  ${isInternMe() ? rankCard() : ""}
   <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Yêu cầu xin phép</h3><button class="btn ghost xs" id="rq2">+ Tạo yêu cầu</button></div>
     ${myReqs.length ? `<div class="scroll" style="margin-top:8px"><table class="t"><tr><th>Loại</th><th>Ngày</th><th>Trạng thái</th><th>Lý do</th><th></th></tr>${myReqs.map(r => `<tr><td>${REQ[r.type]}${shiftTxt(r)}</td><td>${fmtDate(r.date)}${r.dateTo && r.dateTo !== r.date ? " → " + fmtDate(r.dateTo) : ""}${r.time ? " · " + esc(r.time) : ""}</td><td>${reqChip(r)}</td><td><span class="ell" title="${esc(r.reason || "")}${r.reviewNote ? " · QL: " + esc(r.reviewNote) : ""}">${esc(r.reason || "")}${r.reviewNote ? ` · QL: ${esc(r.reviewNote)}` : ""}</span></td><td>${r.status === "pending" ? `<button class="btn ghost xs" data-cancel="${r.id}">Huỷ</button>` : ""}</td></tr>`).join("")}</table></div>` : `<p class="muted small" style="margin:8px 0 0">Chưa có yêu cầu nào.</p>`}
   </div>
   <div class="card"><h3>Lịch sử chấm công</h3>
     ${hist.length ? `<div class="scroll"><table class="t"><tr><th>Ngày</th><th>Loại</th><th>Địa điểm</th><th>Vào</th><th>Ra</th><th>Thời gian</th><th></th><th>Ghi chú</th></tr>${hist.map(r => `<tr><td>${fmtDate(r.date)}</td><td>${typeChip(r)}</td><td><span class="ell">${r.type === "offline" ? esc(r.status === "pending" || r.placeName ? r.placeName || "Địa điểm mới" : locName(r.locationId)) : "—"}</span></td><td>${hm(new Date(r.inAt))}</td><td>${r.outAt ? hm(new Date(r.outAt)) : "—"}</td><td>${r.outAt ? fmtDur(r.outAt - r.inAt) : "—"}</td><td>${recFlags(r)}</td><td><span class="ell">${esc(r.report?.did || "")}</span></td></tr>`).join("")}</table></div>` : `<p class="muted small">Chưa có dữ liệu.</p>`}
   </div>`;
+  bindRankCard(v);
   const a = $("#actions");
   if (open) { a.innerHTML = `<button class="btn big red" id="co">Check-out · Kết thúc ${open.type === "offline" ? "buổi offline" : "phiên online"}</button>`; $("#co").onclick = () => doCheckout(open); }
   else {
@@ -1964,6 +1966,7 @@ const ADMIN_ONLY_TABS = ["live", "approve", "treport", "attend", "report", "plac
 async function viewMgr(v) {
   if (S.mgrUid && !isAdmin()) S.mgrUid = null;
   if (S.mgrUid) return viewProfile(v, S.mgrUid);
+  if (isAdmin()) refreshRanking().catch(() => {});
   const tabs = MGR_TABS.filter(([id]) => !ADMIN_ONLY_TABS.includes(id) || isAdmin());
   if (!tabs.find(([id]) => id === S.mgrTab)) S.mgrTab = tabs[0][0];
   v.innerHTML = `<div class="seg">${tabs.map(([id, n]) => `<button data-m="${id}" class="${S.mgrTab === id ? "on" : ""}">${n}${id === "approve" && S.badge ? `<span class="badge">${S.badge}</span>` : ""}</button>`).join("")}</div><div id="mv"><p class="muted">Đang tải…</p></div>`;
@@ -2050,6 +2053,41 @@ async function viewReport(v) {
 }
 
 
+
+/* ---- Bảng xếp hạng chuyên cần ----
+   Intern không đọc được chấm công của người khác, nên khi quản trị mở app, app tính sẵn và lưu bản tóm tắt
+   (chỉ tên + điểm) vào settings/main.ranking để cả team xem. */
+async function refreshRanking(force) {
+  if (!isAdmin()) return;
+  const from = S.settings.rankFrom || "2026-12-16", rk = S.settings.ranking;
+  if (!force && rk && rk.from === from && Date.now() - (rk.at || 0) < 30 * 60000) return;
+  const to = today();
+  const [recs, reqs, scheds] = await Promise.all([store.list("attendance", [["date", ">=", from], ["date", "<=", to]]), store.list("requests"), store.list("schedules", [["week", ">=", ymd(addDays(mondayOf(parseYmd(from)), -7))]])]);
+  const rows = members().filter(u => u.role === "intern").map(u => { const st = personStats(u.id, from, to, { recs, reqs, scheds }); return { uid: u.id, sc: attScore(st), n: st.required }; })
+    .sort((a, b) => (b.sc ?? -1) - (a.sc ?? -1) || b.n - a.n || (S.users.find(x => x.id === a.uid)?.name || "").localeCompare(S.users.find(x => x.id === b.uid)?.name || "", "vi"));
+  let rank = 0; rows.forEach((r, i) => { if (r.sc == null) { r.rank = null; return; } if (i === 0 || r.sc !== rows[i - 1].sc) rank = i + 1; r.rank = rank; });
+  const ranking = { from, at: Date.now(), rows: rows.map(({ uid, sc, rank }) => ({ uid, sc, rank })) };
+  await store.set("settings", "main", { ranking }, true); S.settings.ranking = ranking;
+}
+function rankCard(opts = {}) {
+  const rk = S.settings.ranking; if (!rk?.rows?.length) return "";
+  const rows = rk.rows.filter(r => S.users.some(u => u.id === r.uid && u.active !== false)), me = S.me?.uid;
+  const medal = r => r.rank === 1 ? "🥇" : r.rank === 2 ? "🥈" : r.rank === 3 ? "🥉" : `<span class="rkn">${r.rank ?? "–"}</span>`;
+  const show = opts.all || S.rankAll ? rows : rows.filter((r, i) => i < 10 || r.uid === me);
+  const mine = rows.find(r => r.uid === me), ranked = rows.filter(r => r.rank != null).length;
+  return `<div class="card" id="rankcard"><style>.rkl{list-style:none;margin:8px 0 0;padding:0}.rkl li{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:10px}.rkl li.me{background:#eaf1ff;font-weight:700}.rkl .md{width:28px;text-align:center;font-size:18px}.rkn{display:inline-block;width:24px;height:24px;line-height:24px;border-radius:50%;background:#eef1f5;font-size:12px;font-weight:700}.rkl .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rkl .bar{width:70px;height:6px;border-radius:4px;background:#eef1f5;overflow:hidden}.rkl .bar i{display:block;height:100%}</style>
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h3 style="margin:0">🏆 Bảng xếp hạng chuyên cần</h3><div class="small muted">Từ ${fmtDate(rk.from)} đến nay · cập nhật ${hm(new Date(rk.at))} ${fmtDate(ymd(new Date(rk.at)))}</div></div>${opts.admin ? `<button class="btn ghost xs" id="rkup">Cập nhật ngay</button>` : ""}</div>
+    ${mine && !opts.admin ? `<div class="small" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--soft)">Bạn đang ${mine.rank ? `đứng <b>thứ ${mine.rank}/${ranked}</b> với <b>${mine.sc} điểm</b>` : "chưa có đủ buổi để xếp hạng"}.</div>` : ""}
+    <ol class="rkl">${show.map(r => { const u = S.users.find(x => x.id === r.uid) || {}; const c = r.sc == null ? "#c9ced6" : r.sc >= 90 ? "#22ae4d" : r.sc >= 75 ? "#e0a100" : "#d93025";
+      return `<li class="${r.uid === me ? "me" : ""}"><span class="md">${medal(r)}</span><span class="nm">${esc(u.nick || u.name || "")}${u.nick ? ` <span class="small muted" style="font-weight:400">${esc(u.name)}</span>` : ""}</span><span class="bar"><i style="width:${r.sc ?? 0}%;background:${c}"></i></span><b style="width:34px;text-align:right">${r.sc ?? "–"}</b></li>`; }).join("")}</ol>
+    ${!opts.all && rows.length > show.length ? `<button class="btn ghost xs" id="rkall" style="margin-top:6px">Xem cả ${rows.length} bạn</button>` : ""}
+    <p class="small muted" style="margin:8px 0 0">Điểm = 50% có mặt (đi hoặc có phép) + 30% đúng giờ (không muộn, không về sớm khi chưa xin phép) + 20% gửi lịch tuần đúng hạn. Bạn mới vào tính từ ngày có tài khoản.</p></div>`;
+}
+function bindRankCard(v) {
+  const all = $("#rkall", v); if (all) all.onclick = () => { S.rankAll = true; render(); };
+  const up = $("#rkup", v); if (up) up.onclick = async () => { up.disabled = true; up.textContent = "Đang tính…"; await refreshRanking(true); toast("Đã cập nhật bảng xếp hạng."); render(); };
+}
+
 /* ---- Dashboard chuyên cần (chỉ quản trị) ----
    Điểm chuyên cần (0–100) = 50% có mặt (đi + có phép trên số buổi phải đi) + 30% đúng giờ (buổi đi không bị muộn / về sớm không phép) + 20% gửi lịch tuần đúng hạn. */
 const attScore = st => {
@@ -2126,6 +2164,8 @@ async function viewAttend(v) {
     <div class="alegend">${Object.values(DOT).map(([c, t]) => `<span><i class="adot" style="background:${c}"></i>${t}</span>`).join("")}<span><i class="adot" style="border:1px dashed #c9ced6"></i>Không phải buổi của bạn ấy (chế độ chọn buổi)</span></div>
     <p class="small muted" style="margin-bottom:0"><b>Điểm chuyên cần</b> = 50% có mặt (đi hoặc có phép / số buổi phải đi) + 30% đúng giờ (buổi đi không bị muộn hay về sớm không phép) + 20% gửi lịch tuần đúng hạn. Từ 90 là Tốt, 75–89 Cần nhắc, dưới 75 Cần chú ý. Bạn mới vào chỉ tính từ ngày có tài khoản. Bấm vào tên để xem chi tiết từng ngày.</p>
   </div>`;
+  v.insertAdjacentHTML("beforeend", rankCard({ admin: true, all: true }));
+  bindRankCard(v);
   $("#ar", v).onchange = e => { S.attRange = e.target.value; render(); };
   $("#as", v).onchange = e => { S.attSort = e.target.value; render(); };
   if ($("#af", v)) { $("#af", v).onchange = e => { S.attFrom = e.target.value; render(); }; $("#at", v).onchange = e => { S.attTo = e.target.value; render(); }; }
@@ -2466,7 +2506,7 @@ async function viewSettings(v) {
       <div><label class="f">Hạn đăng ký lịch: Chủ nhật lúc (giờ)</label><input class="i" type="number" id="dl" value="${st.regDeadlineHour}"></div>
       <div><label class="f">Số sao trong đợt để tính C1 đạt</label><input class="i" id="kc1" type="number" min="1" value="${S.settings.kudosC1Stars || 10}"></div>
       <div><label class="f">Check-in ở địa điểm chưa lưu</label><select class="i" id="anp"><option value="0" ${st.allowNewPlace ? "" : "selected"}>Không cho (chỉ địa điểm đã lưu)</option><option value="1" ${st.allowNewPlace ? "selected" : ""}>Cho, chờ quản trị duyệt</option></select></div>
-      <div><label class="f">Intern tối thiểu buổi offline / tuần (T2–T6)</label><input class="i" type="number" id="mino" value="${st.minOffline ?? 2}"></div>
+      <div><label class="f">Intern tối thiểu buổi offline / tuần (T2–T6)</label><input class="i" type="number" id="mino" value="${st.minOffline ?? 2}"></div><div><label class="f">Ngày bắt đầu đợt intern (để xếp hạng chuyên cần)</label><input class="i" type="date" id="rkf" value="${st.rankFrom || "2026-12-16"}"></div>
       <div><label class="f">Intern tối thiểu buổi online / tuần (T2–T6)</label><input class="i" type="number" id="minn" value="${st.minOnline ?? 3}"></div>
       <div><label class="f">Họp team: thứ</label><select class="i" id="mdw">${WEEK_ORDER.map(d => `<option value="${d}" ${st.meeting?.dow === d ? "selected" : ""}>${DOWF[d]}</option>`).join("")}</select></div>
       <div><label class="f">Họp team: giờ</label><input class="i" type="time" id="mtm" value="${st.meeting?.time || "22:00"}"></div>
@@ -2483,7 +2523,7 @@ async function viewSettings(v) {
   draw();
   $("#addi", v).onclick = () => { items.push({ id: "c" + Date.now().toString(36), text: "" }); draw(); };
   $("#save", v).onclick = async () => {
-    const data = { ...st, allowNewPlace: $("#anp", v).value === "1", kudosC1Stars: Math.max(1, +$("#kc1", v)?.value || 10), minOffline: Math.max(0, +$("#mino", v).value || 0), offlinePick: Math.max(0, +$("#opick", v)?.value || 0), minOnline: Math.max(0, +$("#minn", v).value || 0), offlineDays: [...v.querySelectorAll("[data-od]:checked")].map(x => +x.dataset.od), defaultLocationId: $("#dloc", v).value, offlineStart: $("#ost", v).value, offlineEnd: $("#oen", v).value, lateMinutes: +$("#late", v).value || 0, regDeadlineHour: Math.min(23, Math.max(0, +$("#dl", v).value || 20)), meeting: { ...(st.meeting || {}), dow: +$("#mdw", v).value, time: $("#mtm", v).value || "22:00", name: st.meeting?.name || "Họp team tuần" }, m1PassRate: Math.min(100, Math.max(1, +$("#pr", v).value || 80)), m1Items: items.filter(i => i.text.trim()) };
+    const data = { ...st, allowNewPlace: $("#anp", v).value === "1", kudosC1Stars: Math.max(1, +$("#kc1", v)?.value || 10), minOffline: Math.max(0, +$("#mino", v).value || 0), offlinePick: Math.max(0, +$("#opick", v)?.value || 0), rankFrom: $("#rkf", v)?.value || st.rankFrom || "2026-12-16", minOnline: Math.max(0, +$("#minn", v).value || 0), offlineDays: [...v.querySelectorAll("[data-od]:checked")].map(x => +x.dataset.od), defaultLocationId: $("#dloc", v).value, offlineStart: $("#ost", v).value, offlineEnd: $("#oen", v).value, lateMinutes: +$("#late", v).value || 0, regDeadlineHour: Math.min(23, Math.max(0, +$("#dl", v).value || 20)), meeting: { ...(st.meeting || {}), dow: +$("#mdw", v).value, time: $("#mtm", v).value || "22:00", name: st.meeting?.name || "Họp team tuần" }, m1PassRate: Math.min(100, Math.max(1, +$("#pr", v).value || 80)), m1Items: items.filter(i => i.text.trim()) };
     const sameDays = [...(st.offlineDays || [])].sort().join() === [...data.offlineDays].sort().join();
     if (!sameDays || (+st.offlinePick || 0) !== data.offlinePick) { const hist = (st.offlineHist || []).filter(x => x.until <= today()); data.offlineHist = hist.some(x => x.until === today()) ? hist : [...hist, { until: today(), days: st.offlineDays || [], pick: +st.offlinePick || 0 }]; }
     await store.set("settings", "main", data); S.settings = data; toast("Đã lưu cài đặt."); render();
