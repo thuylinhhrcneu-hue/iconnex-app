@@ -257,6 +257,14 @@ const SLOTS = [
   { id: "s1", level: "should", name: "S1 · Should" }, { id: "s2", level: "should", name: "S2 · Should" }, { id: "c1", level: "could", name: "C1 · Could" }
 ];
 const GSTATUS = { draft: ["Nháp", "grey"], pending: ["Chờ duyệt", "warn"], approved: ["Đã duyệt · OK", "ok"], revise: ["Cần sửa", "bad"] };
+// Tóm tắt trạng thái MSC của 1 người trong 1 đợt: chưa khai / khai thiếu / chờ duyệt / cần sửa / đủ
+const MSC_ST = { none: ["Chưa khai", "bad", 0], draft: ["Mới lưu nháp", "bad", 1], partial: ["Khai thiếu", "warn", 2], revise: ["Cần sửa", "warn", 3], pending: ["Chờ duyệt", "warn", 4], ok: ["Đã duyệt đủ", "ok", 5] };
+function mscSum(gs, core) {
+  const total = core ? 7 : 6, mine = gs.filter(g => core || g.slot !== "m1");
+  const sub = mine.filter(g => g.status && g.status !== "draft"), n = k => mine.filter(g => g.status === k).length;
+  const st = !mine.length ? "none" : !sub.length ? "draft" : n("revise") ? "revise" : sub.length < total ? "partial" : n("pending") ? "pending" : n("approved") >= total ? "ok" : "partial";
+  return { st, total, sub: sub.length, pend: n("pending"), rev: n("revise"), appr: n("approved"), label: MSC_ST[st][0], cls: MSC_ST[st][1], ord: MSC_ST[st][2] };
+}
 const GRADES = [
   { g: "A+", rule: "Đạt đủ 4M, 2S, 1C (4 Must, 2 Should, 1 Could)", out: "Xuất sắc", cls: "ok" },
   { g: "A", rule: "Đạt đủ 4M và 1–2S", out: "Tốt", cls: "ok" },
@@ -1897,18 +1905,24 @@ async function viewEval(v) {
   if (!c) { v.innerHTML = `<div class="card"><h2>Đánh giá</h2><p class="muted">Chưa có đợt đánh giá.</p>${isAdmin() ? `<button class="btn" id="newc">+ Tạo đợt đánh giá</button>` : ""}</div>${criteriaCard(true)}`; $("#newc", v)?.addEventListener("click", () => editCycle(null)); return; }
   if (S.evalUid) return viewEvalMember(v, c, S.evalUid);
   const ms = mscPeople();
-  const rows = await Promise.all(ms.map(async u => ({ u, ...(await loadEvalData(c, u.id)) })));
+  const all = (await Promise.all(ms.map(async u => ({ u, ...(await loadEvalData(c, u.id)) })))).map(r => ({ ...r, ms: mscSum(r.gs, r.core) })).sort((a, b) => a.ms.ord - b.ms.ord);
+  const F = S.evalF || "all", cnt = k => all.filter(r => k === "todo" ? ["none", "draft", "partial"].includes(r.ms.st) : r.ms.st === k).length;
+  const FL = [["all", "Tất cả", all.length, ""], ["todo", "Chưa khai / khai thiếu", cnt("todo"), "bad"], ["pending", "Chờ chị duyệt", cnt("pending"), "warn"], ["revise", "Đang sửa", cnt("revise"), "warn"], ["ok", "Đã duyệt đủ", cnt("ok"), "ok"]];
+  const rows = all.filter(r => F === "all" || (F === "todo" ? ["none", "draft", "partial"].includes(r.ms.st) : r.ms.st === F));
+  const todo = all.filter(r => ["none", "draft", "partial"].includes(r.ms.st));
   v.innerHTML = `
   <div class="card">
     <div class="row" style="justify-content:space-between">
       <div><h2>Đánh giá MSC</h2><div class="small muted">${cycleLabel(c)} · ${c.type === "month" ? "theo tháng" : "đợt 6 tuần"}</div></div>
       <div class="row">${cyclePicker()}${isAdmin() ? `<button class="btn ghost sm" id="editc">Sửa đợt</button><button class="btn ghost sm" id="newc">+ Đợt mới</button>` : ""}<button class="btn ghost sm" id="csv">Sao chép CSV</button></div>
     </div>
+    <div class="row" style="gap:6px;margin-top:12px;flex-wrap:wrap">${FL.map(([k, n, c2, cls]) => `<button class="chip ${F === k ? "on" : ""} ${c2 && cls ? cls : ""}" data-ef="${k}" style="cursor:pointer;border:${F === k ? "2px solid var(--brand,#003faf)" : "1px solid transparent"};padding:6px 12px;font-size:13px">${n} · <b>${c2}</b></button>`).join("")}</div>
+    ${todo.length ? `<div class="small" style="margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--badbg,#fdecec)"><b>${todo.length} bạn chưa khai đủ MSC:</b> ${todo.map(r => `${esc(shortName ? shortName(r.u.id) : r.u.name)} <span class="muted">(${r.ms.sub}/${r.ms.total})</span>`).join(" · ")} <button class="btn ghost xs" id="copytodo" style="margin-left:6px">Sao chép để nhắc</button></div>` : `<div class="small" style="margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--okbg,#e9f7ef)">✅ Tất cả đã khai đủ MSC đợt này.</div>`}
     <div class="scroll" style="margin-top:10px"><table class="t">
-      <tr><th>Thành viên</th><th>M1 · Thái độ</th><th>M · Must</th><th>S · Should</th><th>C · Could</th><th>Chờ duyệt</th><th>Chuyên cần</th><th>Task trễ</th><th>Xếp loại</th><th></th></tr>
-      ${rows.map(r => { const pend = r.gs.filter(g => g.status === "pending").length, fin = r.rv?.finalized; return `<tr class="click" data-open="${r.u.id}"><td><b>${esc(r.u.name)}</b> <span class="small muted ell" style="max-width:160px">${esc((r.u.projectIds || []).map(projName).join(", "))}</span></td>
+      <tr><th>Thành viên · trạng thái MSC</th><th>M1 · Thái độ</th><th>M · Must</th><th>S · Should</th><th>C · Could</th><th>Chờ duyệt</th><th>Chuyên cần</th><th>Task trễ</th><th>Xếp loại</th><th></th></tr>
+      ${rows.map(r => { const pend = r.gs.filter(g => g.status === "pending").length, fin = r.rv?.finalized; return `<tr class="click" data-open="${r.u.id}"><td><b>${esc(r.u.name)}</b> <span class="small muted ell" style="max-width:160px">${esc((r.u.projectIds || []).map(projName).join(", "))}</span><div style="margin-top:4px"><span class="chip ${r.ms.cls}">${r.ms.label} · ${r.ms.sub}/${r.ms.total}</span></div></td>
         <td>${r.core ? `<span class="small muted">Core team</span>` : `<span class="chip ${r.gr.m1.ok ? "ok" : "warn"}">${r.gr.m1.done}/${r.gr.m1.total}</span>`}</td><td>${r.gr.M}/4</td><td>${r.gr.S}/2</td><td>${r.gr.C}/1</td>
-        <td>${pend ? `<span class="chip warn">${pend}</span>` : "—"} <span class="small muted">${r.gs.length}/6 đã điền</span></td>
+        <td>${pend ? `<span class="chip warn">${pend}</span>` : "—"}</td>
         <td>${r.st.pct == null ? "—" : `<span class="chip ${r.st.pct >= 90 ? "ok" : r.st.pct >= 70 ? "warn" : "bad"}">${r.st.pct}%</span>`}</td>
         <td>${r.st.tasksLate ? `<span class="chip bad">${r.st.tasksLate}</span>` : "0"}</td>
         <td>${fin ? `<span class="chip ${(GRADES.find(g => g.g === r.rv.grade) || r.gr.info).cls}">${esc(r.rv.grade)}</span> <span class="chip">Đã chốt</span>` : gradeChip(r.gr, false)}</td><td><button class="btn sm">Mở</button></td></tr>`; }).join("")}
@@ -1916,6 +1930,8 @@ async function viewEval(v) {
   </div>
   ${criteriaCard(false)}`;
   bindCyc(v);
+  v.querySelectorAll("[data-ef]").forEach(b => b.onclick = () => { S.evalF = b.dataset.ef; render(); });
+  $("#copytodo", v)?.addEventListener("click", () => copyText(`Nhắc khai MSC ${cycleLabel(c)}: ${todo.map(r => `@${r.u.name} (${r.ms.sub}/${r.ms.total})`).join(", ")}. Các bạn vào tab MSC trên app điền và gửi duyệt giúp chị nhé.`));
   v.querySelectorAll("[data-open]").forEach(r => r.onclick = () => { S.evalUid = r.dataset.open; render(); });
   $("#newc", v)?.addEventListener("click", () => editCycle(null));
   $("#editc", v)?.addEventListener("click", () => editCycle(c));
@@ -2276,7 +2292,10 @@ async function viewApprove(v) {
       <div class="small" style="margin:4px 0">${esc(r.reason)}</div>${r.type === "schedEdit" ? `<div class="small" style="margin:4px 0;padding:6px 10px;border-radius:8px;background:var(--soft)">Thay đổi: ${diffOf(r)}</div>` : ""}
       <div class="row"><input class="i" data-note="${r.id}" placeholder="Ghi chú (tuỳ chọn)" style="flex:1;min-width:160px">${r.type === "schedEdit" ? `<button class="btn green sm" data-eok="${r.id}">Duyệt sửa lịch</button><button class="btn ghost sm" data-no="${r.id}">Không duyệt</button>` : r.type === "schedule" ? `<button class="btn green sm" data-sok="${r.id}" title="Lý do chính đáng, có báo trước: tính như đúng hạn">Mở lịch · chấp nhận lý do</button><button class="btn sm" data-slate="${r.id}" title="Vẫn cho điền nhưng tính là điền muộn">Mở lịch · tính điền muộn</button><button class="btn ghost sm" data-no="${r.id}">Không mở</button>` : `<button class="btn green sm" data-ok="${r.id}">Duyệt</button><button class="btn ghost sm" data-no="${r.id}">Không duyệt</button>`}</div></div>`).join("") : `<p class="muted small">Không có yêu cầu chờ duyệt.</p>`}</div>
   <div class="card"><h2>Mục tiêu MSC chờ duyệt</h2>
-    ${goals.length ? goals.map(g => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><span class="lv ${g.level}">${SLOTS.find(s => s.id === g.slot)?.name}</span><div style="flex:1;min-width:200px"><b>${esc(g.title)}</b><div class="small muted">${esc(userName(g.uid))} · ${esc(g.target)}</div></div><button class="btn sm" data-g="${g.uid}|${g.cycleId}">Mở để duyệt</button></div>`).join("") : `<p class="muted small">Không có mục tiêu chờ duyệt.</p>`}</div>
+    ${goals.length ? (() => { const by = {}; goals.forEach(g => { const k = g.uid + "|" + g.cycleId; (by[k] = by[k] || []).push(g); });
+      return `<p class="small muted" style="margin-top:0">${Object.keys(by).length} bạn đang chờ duyệt, tổng ${goals.length} mục tiêu. Bấm vào từng bạn để duyệt cả bộ MSC.</p>` + Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([k, gs]) => `<details style="padding:8px 0;border-bottom:1px solid var(--line)"><summary class="row" style="cursor:pointer;list-style:none"><b style="flex:1">${esc(userName(gs[0].uid))}</b><span class="chip warn">${gs.length} mục tiêu chờ duyệt</span><button class="btn sm" data-g="${k}">Mở để duyệt</button></summary>
+        ${gs.sort((a, b) => a.slot.localeCompare(b.slot)).map(g => `<div class="row small" style="padding:4px 0 0 8px"><span class="lv ${g.level}">${SLOTS.find(s => s.id === g.slot)?.name}</span><span style="flex:1">${esc(g.title)} <span class="muted">· ${esc(g.target)}</span></span></div>`).join("")}</details>`).join(""); })() : `<p class="muted small">Không có mục tiêu chờ duyệt.</p>`}
+    <div class="row" style="margin-top:10px"><button class="btn ghost sm" id="gotoeval">Xem ai chưa khai MSC ›</button></div></div>
   ${pend.length ? `<div class="card"><h2>Email đăng nhập nhưng chưa được mời</h2>${pend.map(u => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><div style="flex:1"><b>${esc(u.name)}</b><div class="small muted">${esc(u.email)}</div></div>${isAdmin() ? `<button class="btn sm" data-acc="${u.id}">Thêm vào team</button><button class="btn ghost sm" data-rej="${u.id}">Chặn</button>` : `<span class="small muted">Quản trị xử lý</span>`}</div>`).join("")}</div>` : ""}`;
   const done = async () => { await loadShared(); render(); };
   v.querySelectorAll("[data-ok],[data-no]").forEach(b => b.onclick = async () => { const id = b.dataset.ok || b.dataset.no; const rq0 = await store.get("requests", id); if (rq0) notify(rq0.uid, "request", `${b.dataset.ok ? "✅" : "❌"} Yêu cầu ${REQ[rq0.type] || ""}${shiftTxt(rq0)} ngày ${fmtDate(rq0.date)} ${b.dataset.ok ? "đã được duyệt" : "không được duyệt"}`, "home", id); await store.set("requests", id, { status: b.dataset.ok ? "approved" : "rejected", reviewNote: v.querySelector(`[data-note="${id}"]`).value.trim(), reviewedBy: S.me.uid, reviewedAt: Date.now() }, true); toast(b.dataset.ok ? "Đã duyệt." : "Đã từ chối."); done(); });
@@ -2289,7 +2308,8 @@ async function viewApprove(v) {
     await store.set("attendance", r.id, { status: "ok", locationId: locId, reviewedBy: S.me.uid, reviewedAt: Date.now() }, true);
     toast("Đã duyệt và lưu địa điểm. Lần sau check-in ở đây sẽ tự nhận."); done();
   });
-  v.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { const [uid, cid] = b.dataset.g.split("|"); S.cycleId = cid; S.evalUid = uid; S.tab = "eval"; render(); });
+  $("#gotoeval", v)?.addEventListener("click", () => { S.evalF = "todo"; S.evalUid = null; S.tab = "eval"; render(); });
+  v.querySelectorAll("[data-g]").forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); const [uid, cid] = b.dataset.g.split("|"); S.cycleId = cid; S.evalUid = uid; S.tab = "eval"; render(); });
   v.querySelectorAll("[data-acc]").forEach(b => b.onclick = () => editMember(S.users.find(u => u.id === b.dataset.acc)));
   v.querySelectorAll("[data-rej]").forEach(b => b.onclick = async () => { await store.set("users", b.dataset.rej, { active: false }, true); done(); });
 }
